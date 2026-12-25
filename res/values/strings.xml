@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">الحطامي - حفظ العملاء</string>
+    <string name="accessibility_description">يقرأ النص الظاهر أعلى محادثة واتساب لاستخراج رقم المرسل وحفظه كجهة اتصال باسم عميل متسلسل.</string>
+</resources>

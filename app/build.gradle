@@ -1,8 +1,11 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+}
 
 android {
     namespace 'com.hatami.autocustomers'
     compileSdk 35
+
     defaultConfig {
         applicationId 'com.hatami.autocustomers'
         minSdk 26
@@ -10,10 +13,8 @@ android {
         versionCode 1
         versionName '1.0'
     }
-}
 
-afterEvaluate {
-    android.compileOptions {
+    compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }

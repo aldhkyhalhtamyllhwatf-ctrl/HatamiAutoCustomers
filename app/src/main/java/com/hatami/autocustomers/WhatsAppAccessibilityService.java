@@ -2,18 +2,16 @@ package com.hatami.autocustomers;
 
 import android.accessibilityservice.AccessibilityService;
 import android.content.ContentProviderOperation;
-import android.content.ContentUris;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.graphics.Rect;
 import android.net.Uri;
-import android.os.Build;
 import android.provider.ContactsContract;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
-import android.graphics.Rect;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -77,11 +75,17 @@ public class WhatsAppAccessibilityService extends AccessibilityService {
     }
 
     private void saveIfNew(String number) {
-        var prefs = getSharedPreferences("customers", MODE_PRIVATE);
+        SharedPreferences prefs = getSharedPreferences("customers", MODE_PRIVATE);
         String key = "n_" + number.replaceAll("\\D", "");
         if (prefs.getBoolean(key, false) || existsInContacts(number)) return;
         int next = prefs.getInt("count", 0) + 1;
-        String name = "عميل رقم " + next;
+        String prefix = prefs.getString("prefix", "عميل");
+        if (prefix == null || prefix.trim().isEmpty()) {
+            prefix = "عميل";
+        } else {
+            prefix = prefix.trim();
+        }
+        String name = prefix + " " + next;
         try {
             ArrayList<ContentProviderOperation> ops = new ArrayList<>();
             ops.add(ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI)
@@ -97,7 +101,12 @@ public class WhatsAppAccessibilityService extends AccessibilityService {
                 .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, number)
                 .withValue(ContactsContract.CommonDataKinds.Phone.TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE).build());
             getContentResolver().applyBatch(ContactsContract.AUTHORITY, ops);
-            prefs.edit().putBoolean(key, true).putInt("count", next).apply();
+            prefs.edit()
+                .putBoolean(key, true)
+                .putInt("count", next)
+                .putString("last_phone", number)
+                .putString("last_name", name)
+                .apply();
         } catch (Exception ignored) { }
     }
 

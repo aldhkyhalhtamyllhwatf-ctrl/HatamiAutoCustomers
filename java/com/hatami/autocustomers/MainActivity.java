@@ -3,78 +3,231 @@ package com.hatami.autocustomers;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
+import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 public class MainActivity extends Activity {
     private static final int CONTACTS_PERMISSION = 41;
-    private TextView status;
+    private static final String SUPPORT_PHONE = "782136866";
 
-    @Override public void onCreate(Bundle saved) {
+    private static final int BG_DARK = 0xFF0E1722;
+    private static final int CARD_DARK = 0xFF16222E;
+    private static final int ACCENT_GREEN = 0xFF16A34A;
+    private static final int TEAL_START = 0xFF0EA5A4;
+    private static final int TEAL_END = 0xFF10B981;
+
+    private FrameLayout rootContainer;
+    private View splashView;
+    private LinearLayout mainScreen;
+    private FrameLayout drawerOverlay;
+    private LinearLayout drawerPanel;
+
+    private TextView totalCustomersTv;
+    private TextView lastCustomerTv;
+    private TextView drawerTotalTv;
+    private TextView connectionStatusTv;
+    private TextView warningBannerTv;
+    private Switch serviceSwitch;
+
+    @Override
+    protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(36, 48, 36, 36);
-        root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setBackgroundColor(0xFFF7F8F7);
+        getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        getWindow().setStatusBarColor(BG_DARK);
 
-        TextView title = new TextView(this);
-        title.setText("الحطامي - حفظ العملاء تلقائياً");
-        title.setTextSize(23); title.setTextColor(0xFF173D30); title.setGravity(Gravity.CENTER);
-        root.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        rootContainer = new FrameLayout(this);
+        rootContainer.setBackgroundColor(BG_DARK);
 
-        TextView intro = new TextView(this);
-        intro.setText("افتح محادثة واتساب غير محفوظ رقمها. إذا ظهر رقم الهاتف في شريط المحادثة، سيحفظه التطبيق باسم عميل رقم 1 ثم 2 وهكذا، دون تكرار.");
-        intro.setTextSize(16); intro.setTextColor(0xFF333333); intro.setPadding(0, 28, 0, 24);
-        root.addView(intro);
+        buildMainScreen();
+        buildDrawerOverlay();
+        buildSplashView();
 
-        status = new TextView(this);
-        status.setTextSize(15); status.setTextColor(0xFF444444); status.setPadding(0, 8, 0, 20);
-        root.addView(status);
+        rootContainer.addView(mainScreen, fullMatch());
+        rootContainer.addView(drawerOverlay, fullMatch());
+        rootContainer.addView(splashView, fullMatch());
 
-        Button permissions = new Button(this); permissions.setText("السماح بالوصول لجهات الاتصال");
-        permissions.setOnClickListener(v -> requestContacts()); root.addView(permissions, fullWidth());
+        setContentView(rootContainer);
+        refreshStatus();
 
-        Button accessibility = new Button(this); accessibility.setText("تفعيل خدمة حفظ أرقام واتساب");
-        accessibility.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        root.addView(accessibility, fullWidth());
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (splashView != null) {
+                splashView.setVisibility(View.GONE);
+            }
+        }, 1200);
+    }
 
-        Button help = new Button(this); help.setText("فتح واتساب");
-        help.setOnClickListener(v -> {
-            Intent i = getPackageManager().getLaunchIntentForPackage("com.whatsapp");
-            if (i == null) i = getPackageManager().getLaunchIntentForPackage("com.whatsapp.w4b");
-            if (i != null) startActivity(i);
-        }); root.addView(help, fullWidth());
-        setContentView(root);
+    @Override
+    protected void onResume() {
+        super.onResume();
         refreshStatus();
     }
 
-    private LinearLayout.LayoutParams fullWidth() {
-        return new LinearLayout.LayoutParams(-1, -2);
+    private void buildSplashView() {
+        LinearLayout splash = new LinearLayout(this);
+        splash.setOrientation(LinearLayout.VERTICAL);
+        splash.setGravity(Gravity.CENTER);
+        splash.setBackgroundColor(BG_DARK);
+        splash.setPadding(48, 48, 48, 48);
+
+        splash.addView(createLogoView(190));
+
+        TextView title = new TextView(this);
+        title.setText("حفظ الأرقام تلقائياً | الحطامي");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(22);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, 28, 0, 10);
+        splash.addView(title);
+
+        TextView sub = new TextView(this);
+        sub.setText("الحطامي للهواتف الذكية - جملة وتجزئة");
+        sub.setTextColor(0xFFEAB308);
+        sub.setTextSize(14);
+        sub.setGravity(Gravity.CENTER);
+        splash.addView(sub);
+
+        ProgressBar spinner = new ProgressBar(this);
+        LinearLayout.LayoutParams spParams = new LinearLayout.LayoutParams(96, 96);
+        spParams.topMargin = 48;
+        splash.addView(spinner, spParams);
+
+        TextView loading = new TextView(this);
+        loading.setText("جاري تهيئة التطبيق والتحقق من الخدمة...");
+        loading.setTextColor(0xFF94A3B8);
+        loading.setTextSize(13);
+        loading.setPadding(0, 24, 0, 0);
+        splash.addView(loading);
+
+        splashView = splash;
     }
 
-    private void requestContacts() {
-        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED ||
-            checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS}, CONTACTS_PERMISSION);
-        } else refreshStatus();
-    }
+    private void buildMainScreen() {
+        mainScreen = new LinearLayout(this);
+        mainScreen.setOrientation(LinearLayout.VERTICAL);
+        mainScreen.setBackgroundColor(BG_DARK);
 
-    private void refreshStatus() {
-        boolean granted = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED &&
-                          checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED;
-        status.setText("صلاحية جهات الاتصال: " + (granted ? "مفعّلة" : "تحتاج تفعيل") +
-            "\nعدد الأرقام التي حفظها التطبيق: " + getSharedPreferences("customers", MODE_PRIVATE).getInt("count", 0) +
-            "\nملاحظة: يجب تفعيل خدمة إمكانية الوصول يدوياً من إعدادات أندرويد.");
-    }
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(24, 28, 24, 20);
+        topBar.setBackgroundColor(0xFF121D2B);
 
-    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
-        super.onRequestPermissionsResult(requestCode, permissions, results); refreshStatus();
-    }
-}
+        Button menuBtn = new Button(this);
+        menuBtn.setText("☰");
+        menuBtn.setTextColor(Color.WHITE);
+        menuBtn.setTextSize(20);
+        menuBtn.setBackgroundColor(Color.TRANSPARENT);
+        menuBtn.setOnClickListener(v -> openDrawer(true));
+        topBar.addView(menuBtn, new LinearLayout.LayoutParams(120, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView title = new TextView(this);
+        title.setText("لوحة التحكم");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(20);
+        title.setGravity(Gravity.CENTER);
+        topBar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button refreshBtn = new Button(this);
+        refreshBtn.setText("↻");
+        refreshBtn.setTextColor(0xFF10B981);
+        refreshBtn.setTextSize(20);
+        refreshBtn.setBackgroundColor(Color.TRANSPARENT);
+        refreshBtn.setOnClickListener(v -> {
+            refreshStatus();
+            Toast.makeText(this, "تم تحديث الحالة", Toast.LENGTH_SHORT).show();
+        });
+        topBar.addView(refreshBtn, new LinearLayout.LayoutParams(120, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        mainScreen.addView(topBar);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(24, 24, 24, 36);
+        scroll.addView(content);
+
+        // بطاقة التعريف والوصول السريع لواتساب
+        LinearLayout planCard = createDarkCard(0xFF112A2A, 0xFF134E4A);
+        TextView planTitle = new TextView(this);
+        planTitle.setText("الحطامي للهواتف الذكية");
+        planTitle.setTextColor(Color.WHITE);
+        planTitle.setTextSize(18);
+        planCard.addView(planTitle);
+
+        TextView planDesc = new TextView(this);
+        planDesc.setText("افتح محادثة واتساب غير محفوظ رقمها. إذا ظهر رقم الهاتف في شريط المحادثة، سيحفظه التطبيق باسم عميل رقم 1 ثم 2 وهكذا دون تكرار.");
+        planDesc.setTextColor(0xFF99F6E4);
+        planDesc.setTextSize(13);
+        planDesc.setPadding(0, 8, 0, 18);
+        planCard.addView(planDesc);
+
+        Button openWaBtn = createSolidButton("فتح واتساب / واتساب الأعمال", ACCENT_GREEN);
+        openWaBtn.setOnClickListener(v -> openWhatsApp());
+        planCard.addView(openWaBtn);
+
+        content.addView(planCard, marginBottom(16));
+
+        // بطاقة حالة الاتصال
+        LinearLayout connCard = createDarkCard(0xFF11262B, 0xFF14532D);
+        connectionStatusTv = new TextView(this);
+        connectionStatusTv.setText("حالة الاتصال: جاري الفحص...");
+        connectionStatusTv.setTextColor(0xFF4ADE80);
+        connectionStatusTv.setTextSize(15);
+        connCard.addView(connectionStatusTv);
+        content.addView(connCard, marginBottom(16));
+
+        // بطاقة حالة الخدمة
+        LinearLayout serviceCard = createDarkCard(CARD_DARK, 0xFF243447);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        TextView sTitle = new TextView(this);
+        sTitle.setText("حالة الخدمة");
+        sTitle.setTextColor(Color.WHITE);
+        sTitle.setTextSize(16);
+        labels.addView(sTitle);
+
+        TextView sSub = new TextView(this);
+        sSub.setText("رصد محادثات واتساب وحفظ العملاء");
+        sSub.setTextColor(0xFF34D399);
+        sSub.setTextSize(13);
+        labels.addView(sSub);
+
+        row.addView(labels, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        serviceSwitch = new Switch(this);
+        serviceSwitch.setOnCheckedChangeListener((btn, isChecked) -> {
+            if (isChecked && !isPackageAccessibilityEnabled()) {
+                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            }
+        });
+        row.addView(serviceSwitch);
+        serviceCard.addView(row);
+
+        warningBannerTv = new TextView(this);
+        warningBannerTv.setText("⚠ يرجى منح صلاحية جهات الاتصال وتفعيل خدمة إمكانية الوصول يدوياً من إعدادات أندرويد.");
+        warningBannerTv.setTextColor(0xFFFCA5A5);
+        warningBannerTv.set

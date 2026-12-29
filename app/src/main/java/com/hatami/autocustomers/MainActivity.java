@@ -282,36 +282,35 @@ public class MainActivity extends Activity {
         gmailInput.setBackground(makeCardDrawable(dark ? 0xFF0E1722 : 0xFFE2E8F0, 10));
         gmailCard.addView(gmailInput, withBottomMargin(fullWidth(), 10));
 
-             autoSyncSwitch = addSwitchRow(
-             gmailCard,
-             "المزامنة والتصدير التلقائي",
-             "حفظ التفضيل محلياً وإتاحة تصدير التقرير",
-             prefs.getBoolean(KEY_AUTO_SYNC, false),
-             textPrimary,
-             textMuted,
-             new android.widget.CompoundButton.OnCheckedChangeListener() {
-                 @Override
-                 public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean checked) {
-                     prefs.edit().putBoolean(KEY_AUTO_SYNC, checked).apply();
-                 }
-             }
-     );
+        autoSyncSwitch = addSwitchRow(
+                gmailCard,
+                "المزامنة والتصدير التلقائي",
+                "حفظ التفضيل محلياً وإتاحة تصدير التقرير",
+                prefs.getBoolean(KEY_AUTO_SYNC, false),
+                textPrimary,
+                textMuted,
+                new android.widget.CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean checked) {
+                        prefs.edit().putBoolean(KEY_AUTO_SYNC, checked).apply();
+                    }
+                }
+        );
 
-     autoExportSwitch = addSwitchRow(
-             gmailCard,
-             "التصدير التلقائي لقاعدة البيانات (CSV)",
-             "تجهيز ملف تقرير للعملاء عند الطلب",
-             prefs.getBoolean(KEY_AUTO_EXPORT, false),
-             textPrimary,
-             textMuted,
-             new android.widget.CompoundButton.OnCheckedChangeListener() {
-                 @Override
-                 public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean checked) {
-                     prefs.edit().putBoolean(KEY_AUTO_EXPORT, checked).apply();
-                 }
-             }
-     );
-
+        autoExportSwitch = addSwitchRow(
+                gmailCard,
+                "التصدير التلقائي لقاعدة البيانات (CSV)",
+                "تجهيز ملف تقرير للعملاء عند الطلب",
+                prefs.getBoolean(KEY_AUTO_EXPORT, false),
+                textPrimary,
+                textMuted,
+                new android.widget.CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean checked) {
+                        prefs.edit().putBoolean(KEY_AUTO_EXPORT, checked).apply();
+                    }
+                }
+        );
 
         LinearLayout actionsRow = new LinearLayout(this);
         actionsRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -407,29 +406,37 @@ public class MainActivity extends Activity {
         String savedCode = LicenseManager.getSavedCode(this);
         boolean hasCode = savedCode != null && !savedCode.trim().isEmpty();
 
-        if (progressFreeQuota != null) {
-            progressFreeQuota.setMax(maxFree);
-            progressFreeQuota.setProgress(clamped);
-        }
-        if (tvUsageSummary != null) {
-            tvUsageSummary.setText("\n" + clamped + " / " + maxFree + " (متبقي " + remaining + ")");
-        }
-
         if (canSaveMore && hasCode) {
             if (tvPlanTitle != null) tvPlanTitle.setText("اشتراك مفعّل");
             if (tvPlanSubtitle != null) tvPlanSubtitle.setText("الحفظ التلقائي مفتوح حسب صلاحية الكود المفعّل");
-            if (layoutUsageBox != null) layoutUsageBox.setVisibility(View.GONE);
+            if (layoutUsageBox != null) layoutUsageBox.setVisibility(View.VISIBLE);
+            if (progressFreeQuota != null) {
+                progressFreeQuota.setMax(Math.max(maxFree, count));
+                progressFreeQuota.setProgress(count);
+            }
+            if (tvUsageSummary != null) {
+                tvUsageSummary.setText("\nإجمالي المحفوظ: " + count);
+            }
             if (btnDirectActivate != null) btnDirectActivate.setText("إدارة / تجديد كود الاشتراك");
-        } else if (canSaveMore) {
-            if (tvPlanTitle != null) tvPlanTitle.setText("حساب مجاني محدود (غير مشترك)");
-            if (tvPlanSubtitle != null) tvPlanSubtitle.setText("الحد الأقصى المجاني " + maxFree + " جهة اتصال (باقات التفعيل: شهر أو 4 أشهر أو 12 شهراً)");
-            if (layoutUsageBox != null) layoutUsageBox.setVisibility(View.VISIBLE);
-            if (btnDirectActivate != null) btnDirectActivate.setText("مباشرة التفعيل والاشتراك");
         } else {
-            if (tvPlanTitle != null) tvPlanTitle.setText("انتهى الحد المجاني");
-            if (tvPlanSubtitle != null) tvPlanSubtitle.setText("أدخل كود التفعيل لمتابعة حفظ العملاء (شهر / 4 أشهر / 12 شهراً)");
+            if (progressFreeQuota != null) {
+                progressFreeQuota.setMax(maxFree);
+                progressFreeQuota.setProgress(clamped);
+            }
+            if (tvUsageSummary != null) {
+                tvUsageSummary.setText("\n" + clamped + " / " + maxFree + " (متبقي " + remaining + ")");
+            }
             if (layoutUsageBox != null) layoutUsageBox.setVisibility(View.VISIBLE);
-            if (btnDirectActivate != null) btnDirectActivate.setText("تفعيل الاشتراك الآن");
+
+            if (canSaveMore) {
+                if (tvPlanTitle != null) tvPlanTitle.setText("حساب مجاني محدود (غير مشترك)");
+                if (tvPlanSubtitle != null) tvPlanSubtitle.setText("الحد الأقصى المجاني " + maxFree + " جهة اتصال (باقات التفعيل: شهر أو 4 أشهر أو 12 شهراً)");
+                if (btnDirectActivate != null) btnDirectActivate.setText("مباشرة التفعيل والاشتراك");
+            } else {
+                if (tvPlanTitle != null) tvPlanTitle.setText("انتهى الحد المجاني");
+                if (tvPlanSubtitle != null) tvPlanSubtitle.setText("أدخل كود التفعيل لمتابعة حفظ العملاء (شهر / 4 أشهر / 12 شهراً)");
+                if (btnDirectActivate != null) btnDirectActivate.setText("تفعيل الاشتراك الآن");
+            }
         }
     }
 

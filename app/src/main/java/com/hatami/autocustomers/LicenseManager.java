@@ -15,8 +15,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 public class LicenseManager {
-    // استبدل YOUR_DEPLOYMENT_ID برابط النشر النهائي لـ Google Apps Script المنتهي بـ /exec
-    public static final String ENDPOINT = "https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec";
+    public static final String ENDPOINT = "https://script.google.com/macros/s/AKfycbwrKVRFdhe6xtgVrlnWFrbeFt9vB5xfMFNmyvdMq5cJF3ryl57rqfs5_UpQA4xM_FZo/exec";
     public static final int FREE_LIMIT = 100;
     private static final String PREFS = "hatami_license_prefs";
 
@@ -87,38 +86,3 @@ public class LicenseManager {
                 }
 
                 int status = conn.getResponseCode();
-                InputStream is = (status >= 200 && status < 300) ? conn.getInputStream() : conn.getErrorStream();
-                StringBuilder sb = new StringBuilder();
-                if (is != null) {
-                    try (BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
-                        String line;
-                        while ((line = br.readLine()) != null) {
-                            sb.append(line);
-                        }
-                    }
-                }
-                conn.disconnect();
-
-                JSONObject res = new JSONObject(sb.toString());
-                boolean ok = res.optBoolean("ok", false);
-                String msg = res.optString("message", ok ? "تم التفعيل بنجاح" : "كود غير صالح");
-                String expiresAt = res.optString("expires_at", "");
-
-                SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-                sp.edit()
-                        .putBoolean("active", ok)
-                        .putString("code", code.trim())
-                        .putString("expires_at", expiresAt)
-                        .apply();
-
-                if (cb != null) {
-                    cb.onResult(ok, msg, expiresAt);
-                }
-            } catch (Exception e) {
-                if (cb != null) {
-                    cb.onResult(false, "تعذر الاتصال بالسيرفر: " + e.getMessage(), "");
-                }
-            }
-        }).start();
-    }
-}

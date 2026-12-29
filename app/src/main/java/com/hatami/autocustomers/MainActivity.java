@@ -530,13 +530,4 @@ public class MainActivity extends Activity {
 
         prefixInput.setText(finalPrefix.trim());
         updateInfoText(finalPrefix);
-        Toast.makeText(this, "تم حفظ التسمية: " + finalPrefix + "1", Toast.LENGTH_SHORT).show();
-    }
-
-    private void updateInfoText(String prefix) {
-        String cleanPrefix = prefix.trim();
-        infoBodyTv.setText(
-            "افتح محادثة واتساب غير محفوظ رقمها. إذا ظهر رقم الهاتف في شريط المحادثة، سيحفظه التطبيق باسم "
-            + cleanPrefix + " 1 ثم " + cleanPrefix + " 2 وهكذا دون تكرار."
-        );
-    }
+        Toast.make

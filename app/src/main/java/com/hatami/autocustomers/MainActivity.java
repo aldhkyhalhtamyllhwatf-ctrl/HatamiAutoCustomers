@@ -143,6 +143,20 @@ public class MainActivity extends Activity {
         }
     }
 
+    private AlertDialog.Builder darkDialogBuilder() {
+        return new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK);
+    }
+
+    private void styleDarkDialog(AlertDialog dialog) {
+        if (dialog.getWindow() != null) {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xFF122030);
+            bg.setCornerRadius(dp(18));
+            bg.setStroke(dp(1), 0xFF23384F);
+            dialog.getWindow().setBackgroundDrawable(bg);
+        }
+    }
+
     private boolean isDarkMode() {
         return getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(KEY_DARK_MODE, true);
     }
@@ -202,7 +216,7 @@ public class MainActivity extends Activity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(14), dp(14), dp(14), dp(24));
 
-        // بطاقتا إحصاء سريعة (إجمالي العملاء + آخر عميل مضاف)
+        // بطاقتا إحصاء سريعة
         LinearLayout statsRow = new LinearLayout(this);
         statsRow.setOrientation(LinearLayout.HORIZONTAL);
 
@@ -600,8 +614,12 @@ public class MainActivity extends Activity {
         final EditText input = new EditText(this);
         input.setText(prefs.getString(KEY_PREFIX, DEFAULT_PREFIX).trim());
         input.setHint("مثال: عميل رقم");
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(0xFF64748B);
+        input.setBackground(makeCardDrawable(0xFF0E1722, 10));
+        input.setPadding(dp(12), dp(10), dp(12), dp(10));
 
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = darkDialogBuilder()
                 .setTitle("تسمية الأرقام المحفوظة")
                 .setView(input)
                 .setPositiveButton("حفظ", (d, w) -> {
@@ -612,23 +630,96 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, "تم حفظ التسمية: " + finalPrefix + "1", Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton("إلغاء", null)
-                .show();
+                .create();
+        styleDarkDialog(dialog);
+        dialog.show();
     }
 
     private void showPermissionsDialog() {
-        String[] items = {
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(16), dp(12), dp(16), dp(8));
+
+        boolean contactsOk = hasContactsPermission();
+        boolean accOk = isAccessibilityServiceEnabled();
+
+        AlertDialog[] holder = new AlertDialog[1];
+
+        container.addView(makePermissionCard(
                 "السماح بالوصول لجهات الاتصال",
+                contactsOk ? "مفعّلة — مطلوبة للحفظ وتصدير CSV" : "غير مفعّلة — اضغط لمنح الصلاحية",
+                contactsOk,
+                v -> {
+                    if (holder[0] != null) holder[0].dismiss();
+                    requestContacts(false);
+                }
+        ), withBottomMargin(fullWidth(), 10));
+
+        container.addView(makePermissionCard(
                 "تفعيل خدمة إمكانية الوصول",
-                "فتح واتساب"
-        };
-        new AlertDialog.Builder(this)
+                accOk ? "نشطة — ترصد محادثات واتساب تلقائياً" : "غير مفعّلة — افتح إعدادات أندرويد",
+                accOk,
+                v -> {
+                    if (holder[0] != null) holder[0].dismiss();
+                    startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                }
+        ), withBottomMargin(fullWidth(), 10));
+
+        container.addView(makePermissionCard(
+                "فتح واتساب",
+                "تشغيل واتساب أو واتساب للأعمال",
+                true,
+                v -> {
+                    if (holder[0] != null) holder[0].dismiss();
+                    openWhatsApp();
+                }
+        ), fullWidth());
+
+        AlertDialog dialog = darkDialogBuilder()
                 .setTitle("إدارة الصلاحيات")
-                .setItems(items, (d, which) -> {
-                    if (which == 0) requestContacts(false);
-                    else if (which == 1) startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-                    else openWhatsApp();
-                })
-                .show();
+                .setView(container)
+                .setNegativeButton("إغلاق", null)
+                .create();
+        holder[0] = dialog;
+        styleDarkDialog(dialog);
+        dialog.show();
+    }
+
+    private LinearLayout makePermissionCard(String title, String subtitle, boolean active, View.OnClickListener onClick) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(12), dp(14), dp(12));
+        GradientDrawable bg = makeCardDrawable(0xFF172638, 12);
+        bg.setStroke(dp(1), active ? 0xFF1F4E3D : 0xFF2B3F59);
+        row.setBackground(bg);
+        row.setOnClickListener(onClick);
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+
+        TextView tvTitle = new TextView(this);
+        tvTitle.setText(title);
+        tvTitle.setTextColor(Color.WHITE);
+        tvTitle.setTextSize(14);
+        texts.addView(tvTitle);
+
+        TextView tvSub = new TextView(this);
+        tvSub.setText(subtitle);
+        tvSub.setTextColor(active ? 0xFF34D399 : 0xFF94A3B8);
+        tvSub.setTextSize(12);
+        tvSub.setPadding(0, dp(3), 0, 0);
+        texts.addView(tvSub);
+
+        row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView badge = new TextView(this);
+        badge.setText(active ? "✓" : "فتح");
+        badge.setTextColor(active ? 0xFF34D399 : 0xFF38BDF8);
+        badge.setTextSize(13);
+        row.addView(badge);
+
+        return row;
     }
 
     private void showAuditDialog() {
@@ -647,12 +738,14 @@ public class MainActivity extends Activity {
                 "\nإمكانية الوصول: " + (acc ? "مفعّلة" : "غير مفعّلة") +
                 "\nحالة الاشتراك: " + (code != null && !code.trim().isEmpty() ? "مفعّل" : "مجاني محدود");
 
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = darkDialogBuilder()
                 .setTitle("السجل والتدقيق")
                 .setMessage(report)
                 .setPositiveButton("تصدير CSV", (d, w) -> exportCustomersCsv())
                 .setNegativeButton("إغلاق", null)
-                .show();
+                .create();
+        styleDarkDialog(dialog);
+        dialog.show();
     }
 
     private void showSavedCustomersDialog() {
@@ -663,11 +756,13 @@ public class MainActivity extends Activity {
         }
         List<CustomerRecord> list = queryCustomerContacts();
         if (list.isEmpty()) {
-            new AlertDialog.Builder(this)
+            AlertDialog dialog = darkDialogBuilder()
                     .setTitle("العملاء المحفوظون")
                     .setMessage("لم يتم العثور على جهات اتصال مطابقة للتسمية الحالية.")
                     .setPositiveButton("حسناً", null)
-                    .show();
+                    .create();
+            styleDarkDialog(dialog);
+            dialog.show();
             return;
         }
 
@@ -681,12 +776,14 @@ public class MainActivity extends Activity {
             sb.append("\n... والباقي في ملف CSV (الإجمالي: ").append(list.size()).append(")");
         }
 
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = darkDialogBuilder()
                 .setTitle("العملاء المحفوظون (" + list.size() + ")")
                 .setMessage(sb.toString())
                 .setPositiveButton("تصدير CSV", (d, w) -> exportCustomersCsv())
                 .setNegativeButton("إغلاق", null)
-                .show();
+                .create();
+        styleDarkDialog(dialog);
+        dialog.show();
     }
 
     private void exportCustomersCsv() {
@@ -717,7 +814,7 @@ public class MainActivity extends Activity {
             return;
         }
 
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = darkDialogBuilder()
                 .setTitle("تم تصدير التقرير (CSV)")
                 .setMessage("عدد العملاء في التقرير: " + records.size() + "\nاسم الملف: " + fileName)
                 .setPositiveButton("مشاركة الملف", (d, w) -> {
@@ -728,7 +825,9 @@ public class MainActivity extends Activity {
                     startActivity(Intent.createChooser(share, "مشاركة تقرير العملاء"));
                 })
                 .setNegativeButton("إغلاق", null)
-                .show();
+                .create();
+        styleDarkDialog(dialog);
+        dialog.show();
     }
 
     private Uri saveCsvToDownloads(String fileName, byte[] bytes) {
@@ -811,6 +910,10 @@ public class MainActivity extends Activity {
         final EditText input = new EditText(this);
         input.setHint("أدخل كود الاشتراك");
         input.setSingleLine(true);
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(0xFF64748B);
+        input.setBackground(makeCardDrawable(0xFF0E1722, 10));
+        input.setPadding(dp(12), dp(10), dp(12), dp(10));
         box.addView(input, withBottomMargin(fullWidth(), 10));
 
         Button reviewBtn = createActionButton("طلب مراجعة وتفعيل الاشتراك", 0xFF0F766E, TEAL_START);
@@ -834,12 +937,13 @@ public class MainActivity extends Activity {
         diagTv.setTextColor(0xFF94A3B8);
         box.addView(diagTv, fullWidth());
 
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = darkDialogBuilder()
                 .setTitle("تفعيل اشتراك التطبيق")
                 .setView(box)
                 .setPositiveButton("تفعيل والدخول للتطبيق", null)
                 .setNegativeButton("إغلاق", null)
                 .create();
+        styleDarkDialog(dialog);
 
         final String finalDeviceId = androidId;
         reviewBtn.setOnClickListener(v -> {
@@ -870,11 +974,13 @@ public class MainActivity extends Activity {
                     }
                     refreshStatus();
                     String info = message + (expiresAt != null && !expiresAt.isEmpty() ? "\nينتهي: " + expiresAt : "");
-                    new AlertDialog.Builder(MainActivity.this)
+                    AlertDialog resDialog = darkDialogBuilder()
                             .setTitle(ok ? "تم التفعيل" : "تنبيه")
                             .setMessage(info)
                             .setPositiveButton("حسناً", null)
-                            .show();
+                            .create();
+                    styleDarkDialog(resDialog);
+                    resDialog.show();
                 }));
             });
         });
@@ -891,12 +997,14 @@ public class MainActivity extends Activity {
 
         if (limitReached && !alreadyShown && !LicenseManager.canSaveMore(this, count)) {
             prefs.edit().putBoolean(KEY_LIMIT_DIALOG_SHOWN, true).apply();
-            new AlertDialog.Builder(this)
+            AlertDialog dialog = darkDialogBuilder()
                     .setTitle("انتهى الحد المجاني")
                     .setMessage("تم حفظ " + count + " عملاء مجاناً، وتوقف الحفظ التلقائي. أدخل كود التفعيل لمتابعة الحفظ.")
                     .setPositiveButton("تفعيل الاشتراك", (d, w) -> showActivationDialog())
                     .setNegativeButton("لاحقاً", null)
-                    .show();
+                    .create();
+            styleDarkDialog(dialog);
+            dialog.show();
         }
     }
 

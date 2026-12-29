@@ -15,7 +15,9 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 public class LicenseManager {
+    // استبدل YOUR_DEPLOYMENT_ID برابط النشر النهائي لـ Google Apps Script المنتهي بـ /exec
     public static final String ENDPOINT = "https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec";
+    public static final int FREE_LIMIT = 100;
     private static final String PREFS = "hatami_license_prefs";
 
     public interface Callback {
@@ -40,6 +42,26 @@ public class LicenseManager {
     public static String getSavedExpiresAt(Context ctx) {
         SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         return sp.getString("expires_at", "");
+    }
+
+    public static boolean canSaveMore(Context ctx, int currentSavedCount) {
+        if (isLocallyActive(ctx)) {
+            return true;
+        }
+        return currentSavedCount < FREE_LIMIT;
+    }
+
+    public static int getRemainingFree(Context ctx, int currentSavedCount) {
+        if (isLocallyActive(ctx)) {
+            return -1; // غير محدود
+        }
+        int remaining = FREE_LIMIT - currentSavedCount;
+        return Math.max(0, remaining);
+    }
+
+    public static void clearLicense(Context ctx) {
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        sp.edit().clear().apply();
     }
 
     public static void activateCode(final Context ctx, final String code, final Callback cb) {
@@ -70,7 +92,9 @@ public class LicenseManager {
                 if (is != null) {
                     try (BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
                         String line;
-                        while ((line = br.readLine()) != null) sb.append(line);
+                        while ((line = br.readLine()) != null) {
+                            sb.append(line);
+                        }
                     }
                 }
                 conn.disconnect();
@@ -87,9 +111,13 @@ public class LicenseManager {
                         .putString("expires_at", expiresAt)
                         .apply();
 
-                cb.onResult(ok, msg, expiresAt);
+                if (cb != null) {
+                    cb.onResult(ok, msg, expiresAt);
+                }
             } catch (Exception e) {
-                cb.onResult(false, "تعذر الاتصال بالسيرفر: " + e.getMessage(), "");
+                if (cb != null) {
+                    cb.onResult(false, "تعذر الاتصال بالسيرفر: " + e.getMessage(), "");
+                }
             }
         }).start();
     }

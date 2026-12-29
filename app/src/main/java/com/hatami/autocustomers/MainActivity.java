@@ -645,7 +645,7 @@ public class MainActivity extends Activity {
                 "\nالتسمية الحالية: " + prefix +
                 "\nصلاحية جهات الاتصال: " + (contacts ? "مفعّلة" : "غير مفعّلة") +
                 "\nإمكانية الوصول: " + (acc ? "مفعّلة" : "غير مفعّلة") +
-                "\nحالة الاشتراك: " + (code != null && !code.trim().isEmpty() ? "كود مسجّل" : "مجاني محدود");
+                "\nحالة الاشتراك: " + (code != null && !code.trim().isEmpty() ? "مفعّل" : "مجاني محدود");
 
         new AlertDialog.Builder(this)
                 .setTitle("السجل والتدقيق")
@@ -809,16 +809,15 @@ public class MainActivity extends Activity {
         box.setPadding(dp(16), dp(12), dp(16), dp(8));
 
         final EditText input = new EditText(this);
-        input.setHint("أدخل كود الاشتراك (مثال: HAT-102)");
+        input.setHint("أدخل كود الاشتراك");
         input.setSingleLine(true);
-        String savedCode = LicenseManager.getSavedCode(this);
-        if (savedCode != null && !savedCode.isEmpty()) {
-            input.setText(savedCode);
-        }
         box.addView(input, withBottomMargin(fullWidth(), 10));
 
         Button reviewBtn = createActionButton("طلب مراجعة وتفعيل الاشتراك", 0xFF0F766E, TEAL_START);
         box.addView(reviewBtn, withBottomMargin(fullWidth(), 12));
+
+        String savedCode = LicenseManager.getSavedCode(this);
+        String licenseState = (savedCode != null && !savedCode.trim().isEmpty()) ? "مفعّل" : "غير مسجّل";
 
         String androidId = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
         if (androidId == null || androidId.trim().isEmpty()) androidId = "غير متوفر";
@@ -829,7 +828,7 @@ public class MainActivity extends Activity {
                 "بيانات التعريف ومنع التكرار:\n" +
                 "• معرّف الجهاز: " + androidId + "\n" +
                 "• الجهاز: " + deviceInfo + "\n" +
-                "• الكود الحالي: " + (savedCode != null && !savedCode.isEmpty() ? savedCode : "غير مسجّل")
+                "• حالة الاشتراك: " + licenseState
         );
         diagTv.setTextSize(12);
         diagTv.setTextColor(0xFF94A3B8);

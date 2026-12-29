@@ -78,7 +78,14 @@ public class WhatsAppAccessibilityService extends AccessibilityService {
         SharedPreferences prefs = getSharedPreferences("customers", MODE_PRIVATE);
         String key = "n_" + number.replaceAll("\\D", "");
         if (prefs.getBoolean(key, false) || existsInContacts(number)) return;
-        int next = prefs.getInt("count", 0) + 1;
+
+        int currentCount = prefs.getInt("count", 0);
+        if (!LicenseManager.canSaveMore(this, currentCount)) {
+            prefs.edit().putBoolean("limit_reached", true).apply();
+            return;
+        }
+
+        int next = currentCount + 1;
         String prefix = prefs.getString("prefix", "عميل");
         if (prefix == null || prefix.trim().isEmpty()) {
             prefix = "عميل";
@@ -98,12 +105,13 @@ public class WhatsAppAccessibilityService extends AccessibilityService {
             ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
                 .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
                 .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)
-                .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, number)
+                .withValue(ContactsContract.Data.NUMBER, number)
                 .withValue(ContactsContract.CommonDataKinds.Phone.TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE).build());
             getContentResolver().applyBatch(ContactsContract.AUTHORITY, ops);
             prefs.edit()
                 .putBoolean(key, true)
                 .putInt("count", next)
+                .putBoolean("limit_reached", false)
                 .putString("last_phone", number)
                 .putString("last_name", name)
                 .apply();

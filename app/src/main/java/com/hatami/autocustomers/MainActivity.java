@@ -3,15 +3,22 @@ package com.hatami.autocustomers;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.ContactsContract;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
@@ -28,18 +35,34 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
 public class MainActivity extends Activity {
     private static final int CONTACTS_PERMISSION = 41;
     private static final String PREFS_NAME = "customers";
     private static final String KEY_PREFIX = "prefix";
     private static final String KEY_LIMIT_REACHED = "limit_reached";
     private static final String KEY_LIMIT_DIALOG_SHOWN = "limit_dialog_shown";
+    private static final String KEY_DARK_MODE = "dark_mode";
+    private static final String KEY_GMAIL_EMAIL = "gmail_email";
+    private static final String KEY_AUTO_SYNC = "auto_sync";
+    private static final String KEY_AUTO_EXPORT = "auto_export";
     private static final String DEFAULT_PREFIX = "عميل رقم ";
 
     private static final String SUPPORT_PHONE = "967782136866";
 
     private static final int BG_DARK = 0xFF0E1722;
     private static final int CARD_DARK = 0xFF162232;
+    private static final int BG_LIGHT = 0xFFF1F5F9;
+    private static final int CARD_LIGHT = 0xFFFFFFFF;
     private static final int ACCENT_GREEN = 0xFF16A34A;
     private static final int TEAL_START = 0xFF0EA5A4;
     private static final int TEAL_END = 0xFF108981;
@@ -50,15 +73,13 @@ public class MainActivity extends Activity {
     private FrameLayout drawerOverlay;
     private LinearLayout drawerPanel;
 
-    private TextView totalCustomersTv;
-    private TextView lastCustomerTv;
     private TextView drawerTotalTv;
     private TextView connectionStatusTv;
     private TextView warningBannerTv;
-    private TextView infoBodyTv;
-    private EditText prefixInput;
-    private Switch serviceSwitch;
-    private Button activateMainBtn;
+    private EditText gmailInput;
+    private Switch darkModeSwitch;
+    private Switch autoSyncSwitch;
+    private Switch autoExportSwitch;
 
     private View subscriptionCardView;
     private TextView tvPlanTitle;
@@ -70,6 +91,18 @@ public class MainActivity extends Activity {
     private ImageButton btnSupportCall;
     private ImageButton btnSupportWhatsApp;
     private TextView tvSupportPhone;
+
+    private boolean pendingExportAfterPermission = false;
+
+    private static class CustomerRecord {
+        final String name;
+        final String phone;
+
+        CustomerRecord(String name, String phone) {
+            this.name = name;
+            this.phone = phone;
+        }
+    }
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -96,7 +129,7 @@ public class MainActivity extends Activity {
                 splashView.setVisibility(View.GONE);
             }
             maybeShowLimitDialog();
-        }, 1200);
+        }, 1000);
     }
 
     @Override
@@ -108,50 +141,56 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean isDarkMode() {
+        return getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(KEY_DARK_MODE, true);
+    }
+
     private void buildMainScreen() {
+        boolean dark = isDarkMode();
+        int bgColor = dark ? BG_DARK : BG_LIGHT;
+        int cardColor = dark ? CARD_DARK : CARD_LIGHT;
+        int textPrimary = dark ? Color.WHITE : 0xFF0F172A;
+        int textMuted = dark ? 0xFF94A3B8 : 0xFF475569;
+
         mainScreen = new LinearLayout(this);
         mainScreen.setOrientation(LinearLayout.VERTICAL);
-        mainScreen.setBackgroundColor(BG_DARK);
+        mainScreen.setBackgroundColor(bgColor);
 
+        // شريط علوي مشابه للصورة المرجعية
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(16), dp(14), dp(16), dp(14));
-        topBar.setBackgroundColor(CARD_DARK);
+        topBar.setPadding(dp(12), dp(12), dp(12), dp(12));
+        topBar.setBackgroundColor(cardColor);
+
+        ImageButton themeBtn = new ImageButton(this);
+        themeBtn.setImageResource(android.R.drawable.ic_menu_day);
+        themeBtn.setBackgroundColor(Color.TRANSPARENT);
+        themeBtn.setColorFilter(dark ? 0xFFFBBF24 : 0xFF0F172A);
+        themeBtn.setOnClickListener(v -> toggleDarkMode());
+        topBar.addView(themeBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
+
+        ImageButton keyBtn = new ImageButton(this);
+        keyBtn.setImageResource(android.R.drawable.ic_lock_idle_lock);
+        keyBtn.setBackgroundColor(Color.TRANSPARENT);
+        keyBtn.setColorFilter(0xFF22C55E);
+        keyBtn.setOnClickListener(v -> showActivationDialog());
+        topBar.addView(keyBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
+
+        TextView screenTitle = new TextView(this);
+        screenTitle.setText("الإعدادات");
+        screenTitle.setTextColor(textPrimary);
+        screenTitle.setTextSize(18);
+        screenTitle.setGravity(Gravity.CENTER);
+        topBar.addView(screenTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         Button menuBtn = new Button(this);
         menuBtn.setText("☰");
         menuBtn.setTextSize(18);
-        menuBtn.setTextColor(Color.WHITE);
-        menuBtn.setBackground(makeCardDrawable(0xFF1E2D40, 10));
+        menuBtn.setTextColor(textPrimary);
+        menuBtn.setBackground(makeCardDrawable(dark ? 0xFF1E2D40 : 0xFFE2E8F0, 10));
         menuBtn.setOnClickListener(v -> openDrawer());
-        topBar.addView(menuBtn, new LinearLayout.LayoutParams(dp(46), dp(42)));
-
-        LinearLayout titleBox = new LinearLayout(this);
-        titleBox.setOrientation(LinearLayout.VERTICAL);
-        titleBox.setPadding(dp(12), 0, dp(12), 0);
-
-        TextView appTitle = new TextView(this);
-        appTitle.setText("الحطامي للهواتف الذكية");
-        appTitle.setTextColor(Color.WHITE);
-        appTitle.setTextSize(19);
-
-        TextView appSub = new TextView(this);
-        appSub.setText("حفظ عملاء واتساب تلقائياً");
-        appSub.setTextColor(0xFF94A3B8);
-        appSub.setTextSize(12);
-
-        titleBox.addView(appTitle);
-        titleBox.addView(appSub);
-        topBar.addView(titleBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        ImageView logoView = new ImageView(this);
-        int logoRes = getResources().getIdentifier("hatami_logo", "drawable", getPackageName());
-        if (logoRes != 0) {
-            logoView.setImageResource(logoRes);
-            logoView.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            topBar.addView(logoView, new LinearLayout.LayoutParams(dp(42), dp(42)));
-        }
+        topBar.addView(menuBtn, new LinearLayout.LayoutParams(dp(44), dp(40)));
 
         mainScreen.addView(topBar, fullWidth());
 
@@ -159,139 +198,141 @@ public class MainActivity extends Activity {
         scroll.setFillViewport(true);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), dp(16), dp(16), dp(24));
+        content.setPadding(dp(14), dp(14), dp(14), dp(24));
 
-        warningBannerTv = new TextView(this);
-        warningBannerTv.setTextColor(Color.WHITE);
-        warningBannerTv.setTextSize(13);
-        warningBannerTv.setPadding(dp(14), dp(12), dp(14), dp(12));
-        warningBannerTv.setBackground(makeCardDrawable(0xFF3B1D24, 12));
-        warningBannerTv.setOnClickListener(v -> {
-            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-            if (prefs.getBoolean(KEY_LIMIT_REACHED, false)) {
-                showActivationDialog();
-            }
-        });
-        content.addView(warningBannerTv, withBottomMargin(fullWidth(), 14));
-
-        LinearLayout statsCard = new LinearLayout(this);
-        statsCard.setOrientation(LinearLayout.VERTICAL);
-        statsCard.setPadding(dp(16), dp(16), dp(16), dp(16));
-        statsCard.setBackground(makeCardDrawable(CARD_DARK, 16));
-
-        TextView statsHeader = new TextView(this);
-        statsHeader.setText("إحصائيات العملاء");
-        statsHeader.setTextColor(0xFFCBD5E1);
-        statsHeader.setTextSize(14);
-        statsCard.addView(statsHeader);
-
-        totalCustomersTv = new TextView(this);
-        totalCustomersTv.setText("0");
-        totalCustomersTv.setTextColor(0xFF34D399);
-        totalCustomersTv.setTextSize(34);
-        totalCustomersTv.setPadding(0, dp(6), 0, dp(4));
-        statsCard.addView(totalCustomersTv);
-
-        lastCustomerTv = new TextView(this);
-        lastCustomerTv.setText("آخر عميل محفوظ: لا يوجد بعد");
-        lastCustomerTv.setTextColor(0xFF94A3B8);
-        lastCustomerTv.setTextSize(13);
-        statsCard.addView(lastCustomerTv);
-
-        content.addView(statsCard, withBottomMargin(fullWidth(), 14));
-
+        // بطاقة الاشتراك المضمّنة
         attachSubscriptionCard(content);
 
-        LinearLayout prefixCard = new LinearLayout(this);
-        prefixCard.setOrientation(LinearLayout.VERTICAL);
-        prefixCard.setPadding(dp(16), dp(14), dp(16), dp(14));
-        prefixCard.setBackground(makeCardDrawable(CARD_DARK, 16));
-
-        TextView prefixTitle = new TextView(this);
-        prefixTitle.setText("تسمية الأرقام المحفوظة");
-        prefixTitle.setTextColor(Color.WHITE);
-        prefixTitle.setTextSize(14);
-        prefixCard.addView(prefixTitle, withBottomMargin(fullWidth(), 8));
-
-        prefixInput = new EditText(this);
-        prefixInput.setHint("مثال: زبون رقم أو عميل الحطامي");
-        prefixInput.setHintTextColor(0xFF64748B);
-        prefixInput.setTextColor(Color.WHITE);
-        prefixInput.setTextSize(14);
-        prefixInput.setSingleLine(true);
-        prefixInput.setPadding(dp(12), dp(10), dp(12), dp(10));
-        prefixInput.setBackground(makeCardDrawable(0xFF0E1722, 10));
-        prefixCard.addView(prefixInput, withBottomMargin(fullWidth(), 10));
-
-        Button savePrefixBtn = createActionButton("حفظ التسمية", TEAL_START, TEAL_END);
-        savePrefixBtn.setOnClickListener(v -> savePrefix());
-        prefixCard.addView(savePrefixBtn, fullWidth());
-
-        content.addView(prefixCard, withBottomMargin(fullWidth(), 14));
-
-        LinearLayout switchCard = new LinearLayout(this);
-        switchCard.setOrientation(LinearLayout.HORIZONTAL);
-        switchCard.setGravity(Gravity.CENTER_VERTICAL);
-        switchCard.setPadding(dp(16), dp(14), dp(16), dp(14));
-        switchCard.setBackground(makeCardDrawable(CARD_DARK, 16));
-
-        LinearLayout switchTexts = new LinearLayout(this);
-        switchTexts.setOrientation(LinearLayout.VERTICAL);
-
-        TextView switchTitle = new TextView(this);
-        switchTitle.setText("خدمة حفظ الأرقام");
-        switchTitle.setTextColor(Color.WHITE);
-        switchTitle.setTextSize(15);
+        // بطاقة حالة الاتصال
+        LinearLayout statusCard = makeSectionCard(cardColor);
+        LinearLayout statusRow = new LinearLayout(this);
+        statusRow.setOrientation(LinearLayout.HORIZONTAL);
+        statusRow.setGravity(Gravity.CENTER_VERTICAL);
 
         connectionStatusTv = new TextView(this);
-        connectionStatusTv.setTextColor(0xFF94A3B8);
-        connectionStatusTv.setTextSize(12);
+        connectionStatusTv.setTextColor(0xFF34D399);
+        connectionStatusTv.setTextSize(14);
+        statusRow.addView(connectionStatusTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        switchTexts.addView(switchTitle);
-        switchTexts.addView(connectionStatusTv);
-        switchCard.addView(switchTexts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ImageButton refreshBtn = new ImageButton(this);
+        refreshBtn.setImageResource(android.R.drawable.ic_popup_sync);
+        refreshBtn.setBackgroundColor(Color.TRANSPARENT);
+        refreshBtn.setColorFilter(textMuted);
+        refreshBtn.setOnClickListener(v -> {
+            refreshStatus();
+            Toast.makeText(this, "تم تحديث الحالة", Toast.LENGTH_SHORT).show();
+        });
+        statusRow.addView(refreshBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        statusCard.addView(statusRow);
 
-        serviceSwitch = new Switch(this);
-        serviceSwitch.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        switchCard.addView(serviceSwitch);
+        warningBannerTv = new TextView(this);
+        warningBannerTv.setTextColor(textMuted);
+        warningBannerTv.setTextSize(12);
+        warningBannerTv.setPadding(0, dp(6), 0, 0);
+        statusCard.addView(warningBannerTv);
 
-        content.addView(switchCard, withBottomMargin(fullWidth(), 16));
+        content.addView(statusCard, withBottomMargin(fullWidth(), 12));
 
-        activateMainBtn = createActionButton("تفعيل الاشتراك", 0xFFB45309, 0xFFD97706);
-        activateMainBtn.setOnClickListener(v -> showActivationDialog());
-        activateMainBtn.setVisibility(View.GONE);
-        content.addView(activateMainBtn, withBottomMargin(fullWidth(), 10));
+        // إعدادات المظهر
+        LinearLayout themeCard = makeSectionCard(cardColor);
+        themeCard.addView(makeSectionTitle("إعدادات المظهر", textPrimary));
 
-        Button permBtn = createActionButton("السماح بالوصول لجهات الاتصال", TEAL_START, TEAL_END);
-        permBtn.setOnClickListener(v -> requestContacts());
-        content.addView(permBtn, withBottomMargin(fullWidth(), 10));
+        LinearLayout darkRow = new LinearLayout(this);
+        darkRow.setOrientation(LinearLayout.HORIZONTAL);
+        darkRow.setGravity(Gravity.CENTER_VERTICAL);
+        darkRow.setPadding(0, dp(8), 0, 0);
 
-        Button accBtn = createActionButton("تفعيل خدمة إمكانية الوصول", 0xFF1E3A8A, 0xFF1D4ED8);
-        accBtn.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        content.addView(accBtn, withBottomMargin(fullWidth(), 10));
+        TextView darkLabel = new TextView(this);
+        darkLabel.setText("تشغيل المظهر الداكن (Dark Mode)");
+        darkLabel.setTextColor(textMuted);
+        darkLabel.setTextSize(14);
+        darkRow.addView(darkLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        Button waBtn = createActionButton("فتح واتساب", ACCENT_GREEN, 0xFF15803D);
-        waBtn.setOnClickListener(v -> openWhatsApp());
-        content.addView(waBtn, withBottomMargin(fullWidth(), 14));
+        darkModeSwitch = new Switch(this);
+        darkModeSwitch.setChecked(dark);
+        darkModeSwitch.setOnCheckedChangeListener((btn, checked) -> {
+            if (checked != isDarkMode()) {
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(KEY_DARK_MODE, checked).apply();
+                recreate();
+            }
+        });
+        darkRow.addView(darkModeSwitch);
+        themeCard.addView(darkRow);
+        content.addView(themeCard, withBottomMargin(fullWidth(), 12));
 
-        LinearLayout infoCard = new LinearLayout(this);
-        infoCard.setOrientation(LinearLayout.VERTICAL);
-        infoCard.setPadding(dp(16), dp(14), dp(16), dp(14));
-        infoCard.setBackground(makeCardDrawable(CARD_DARK, 16));
+        // مزامنة حساب Gmail / Google (محلي + تصدير CSV حقيقي)
+        LinearLayout gmailCard = makeSectionCard(cardColor);
+        gmailCard.addView(makeSectionTitle("مزامنة حساب Gmail / Google", textPrimary));
 
-        TextView infoTitle = new TextView(this);
-        infoTitle.setText("طريقة العمل");
-        infoTitle.setTextColor(Color.WHITE);
-        infoTitle.setTextSize(14);
-        infoCard.addView(infoTitle);
+        TextView gmailHint = new TextView(this);
+        gmailHint.setText("عنوان حساب Gmail للعملاء (حفظ محلي - الربط السحابي المباشر يتطلب إعداد API):");
+        gmailHint.setTextColor(textMuted);
+        gmailHint.setTextSize(12);
+        gmailCard.addView(gmailHint, withBottomMargin(fullWidth(), 8));
 
-        infoBodyTv = new TextView(this);
-        infoBodyTv.setTextColor(0xFF94A3B8);
-        infoBodyTv.setTextSize(13);
-        infoBodyTv.setPadding(0, dp(6), 0, 0);
-        infoCard.addView(infoBodyTv);
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        gmailInput = new EditText(this);
+        gmailInput.setHint("example@gmail.com");
+        gmailInput.setHintTextColor(0xFF64748B);
+        gmailInput.setTextColor(textPrimary);
+        gmailInput.setText(prefs.getString(KEY_GMAIL_EMAIL, ""));
+        gmailInput.setTextSize(14);
+        gmailInput.setSingleLine(true);
+        gmailInput.setPadding(dp(12), dp(10), dp(12), dp(10));
+        gmailInput.setBackground(makeCardDrawable(dark ? 0xFF0E1722 : 0xFFE2E8F0, 10));
+        gmailCard.addView(gmailInput, withBottomMargin(fullWidth(), 10));
 
-        content.addView(infoCard, fullWidth());
+        autoSyncSwitch = addSwitchRow(gmailCard, "المزامنة والتصدير التلقائي", "حفظ التفضيل محلياً وإتاحة تصدير التقرير", prefs.getBoolean(KEY_AUTO_SYNC, false), textPrimary, textMuted, checked ->
+                prefs.edit().putBoolean(KEY_AUTO_SYNC, checked).apply());
+
+        autoExportSwitch = addSwitchRow(gmailCard, "التصدير التلقائي لقاعدة البيانات (CSV)", "تجهيز ملف تقرير للعملاء عند الطلب", prefs.getBoolean(KEY_AUTO_EXPORT, false), textPrimary, textMuted, checked ->
+                prefs.edit().putBoolean(KEY_AUTO_EXPORT, checked).apply());
+
+        LinearLayout actionsRow = new LinearLayout(this);
+        actionsRow.setOrientation(LinearLayout.HORIZONTAL);
+        actionsRow.setPadding(0, dp(12), 0, 0);
+
+        Button saveGmailBtn = createActionButton("حفظ البريد", TEAL_START, TEAL_END);
+        saveGmailBtn.setOnClickListener(v -> {
+            prefs.edit().putString(KEY_GMAIL_EMAIL, gmailInput.getText().toString().trim()).apply();
+            Toast.makeText(this, "تم حفظ البريد محلياً", Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams leftP = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        leftP.setMarginEnd(dp(6));
+        actionsRow.addView(saveGmailBtn, leftP);
+
+        Button exportCsvBtn = createActionButton("تصدير CSV", ACCENT_GREEN, 0xFF15803D);
+        exportCsvBtn.setOnClickListener(v -> exportCustomersCsv());
+        LinearLayout.LayoutParams rightP = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        rightP.setMarginStart(dp(6));
+        actionsRow.addView(exportCsvBtn, rightP);
+
+        gmailCard.addView(actionsRow);
+        content.addView(gmailCard, withBottomMargin(fullWidth(), 12));
+
+        // مطور النظام
+        LinearLayout devCard = makeSectionCard(cardColor);
+        devCard.addView(makeSectionTitle("مطور النظام", textPrimary));
+
+        TextView devBody = new TextView(this);
+        devBody.setText("الحطامي للهواتف الذكية - نظام حفظ عملاء واتساب وتصدير التقارير (Native Android).");
+        devBody.setTextColor(textMuted);
+        devBody.setTextSize(13);
+        devBody.setPadding(0, dp(6), 0, dp(10));
+        devCard.addView(devBody);
+
+        Button contactDevBtn = createActionButton("تواصل مع الدعم (واتساب)", 0xFF14532D, 0xFF166534);
+        contactDevBtn.setOnClickListener(v -> openSupportWhatsApp());
+        devCard.addView(contactDevBtn, fullWidth());
+        content.addView(devCard, withBottomMargin(fullWidth(), 12));
+
+        // التفاصيل القانونية وحالة الإصدار
+        LinearLayout legalCard = makeSectionCard(cardColor);
+        legalCard.addView(makeSectionTitle("التفاصيل القانونية وحالة الإصدار", textPrimary));
+        legalCard.addView(makeInfoRow("إصدار التطبيق", "1.0.0 (الحطامي للهواتف الذكية)", textPrimary, textMuted));
+        legalCard.addView(makeInfoRow("تسمية العملاء", prefs.getString(KEY_PREFIX, DEFAULT_PREFIX).trim(), textPrimary, textMuted));
+        legalCard.addView(makeInfoRow("سياسة الخصوصية", "محلية 100% على الجهاز", 0xFF34D399, textMuted));
+        content.addView(legalCard, fullWidth());
 
         scroll.addView(content);
         mainScreen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -317,33 +358,18 @@ public class MainActivity extends Activity {
         if (btnDirectActivate != null) {
             btnDirectActivate.setOnClickListener(v -> showActivationDialog());
         }
-
         if (tvSupportPhone != null && !SUPPORT_PHONE.isEmpty()) {
             tvSupportPhone.setText(SUPPORT_PHONE);
         }
-
         if (btnSupportCall != null) {
-            btnSupportCall.setOnClickListener(v -> {
-                if (SUPPORT_PHONE.isEmpty()) {
-                    Toast.makeText(this, "أضف رقم دعم الحطامي في SUPPORT_PHONE", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + SUPPORT_PHONE)));
-            });
+            btnSupportCall.setOnClickListener(v ->
+                    startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + SUPPORT_PHONE))));
         }
-
         if (btnSupportWhatsApp != null) {
-            btnSupportWhatsApp.setOnClickListener(v -> {
-                if (SUPPORT_PHONE.isEmpty()) {
-                    Toast.makeText(this, "أضف رقم دعم الحطامي في SUPPORT_PHONE", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                String digits = SUPPORT_PHONE.replaceAll("[^0-9]", "");
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + digits)));
-            });
+            btnSupportWhatsApp.setOnClickListener(v -> openSupportWhatsApp());
         }
 
-        content.addView(subscriptionCardView, withBottomMargin(fullWidth(), 14));
+        content.addView(subscriptionCardView, withBottomMargin(fullWidth(), 12));
     }
 
     private void updateSubscriptionCard(int count) {
@@ -390,53 +416,323 @@ public class MainActivity extends Activity {
 
         drawerPanel = new LinearLayout(this);
         drawerPanel.setOrientation(LinearLayout.VERTICAL);
-        drawerPanel.setBackgroundColor(CARD_DARK);
-        drawerPanel.setPadding(dp(20), dp(28), dp(20), dp(20));
+        drawerPanel.setBackgroundColor(BG_DARK);
         drawerPanel.setOnClickListener(v -> {});
+
+        // رأس القائمة الجانبية بتدرّج فيروزي/أخضر
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(18), dp(26), dp(18), dp(20));
+        GradientDrawable headerBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{TEAL_START, TEAL_END, ACCENT_GREEN}
+        );
+        header.setBackground(headerBg);
+
+        ImageView logo = new ImageView(this);
+        int logoRes = getResources().getIdentifier("hatami_logo", "drawable", getPackageName());
+        if (logoRes != 0) {
+            logo.setImageResource(logoRes);
+            logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            header.addView(logo, new LinearLayout.LayoutParams(dp(64), dp(64)));
+        }
 
         TextView dTitle = new TextView(this);
         dTitle.setText("الحطامي للهواتف الذكية");
         dTitle.setTextColor(Color.WHITE);
-        dTitle.setTextSize(20);
-        drawerPanel.addView(dTitle);
+        dTitle.setTextSize(18);
+        dTitle.setPadding(0, dp(10), 0, dp(2));
+        header.addView(dTitle);
+
+        TextView dSub = new TextView(this);
+        dSub.setText("حفظ الأرقام تلقائياً وتصدير التقارير");
+        dSub.setTextColor(0xFFE2E8F0);
+        dSub.setTextSize(12);
+        header.addView(dSub);
+
+        drawerPanel.addView(header, fullWidth());
+
+        ScrollView navScroll = new ScrollView(this);
+        LinearLayout navList = new LinearLayout(this);
+        navList.setOrientation(LinearLayout.VERTICAL);
+        navList.setPadding(dp(12), dp(12), dp(12), dp(12));
+
+        navList.addView(makeDrawerItem("الرئيسية / التسمية", v -> {
+            closeDrawer();
+            showPrefixDialog();
+        }));
+        navList.addView(makeDrawerItem("العملاء المحفوظون", v -> {
+            closeDrawer();
+            showSavedCustomersDialog();
+        }));
+        navList.addView(makeDrawerItem("السجل والتدقيق", v -> {
+            closeDrawer();
+            showAuditDialog();
+        }));
+        navList.addView(makeDrawerItem("تصدير التقارير (CSV)", v -> {
+            closeDrawer();
+            exportCustomersCsv();
+        }));
+        navList.addView(makeDrawerItem("إدارة الصلاحيات", v -> {
+            closeDrawer();
+            showPermissionsDialog();
+        }));
+        navList.addView(makeDrawerItem("الإعدادات", v -> closeDrawer()));
+        navList.addView(makeDrawerItem("تفعيل الاشتراك (" + LicenseManager.FREE_LIMIT + " مجاني)", v -> {
+            closeDrawer();
+            showActivationDialog();
+        }));
+
+        navScroll.addView(navList);
+        drawerPanel.addView(navScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        // تذييل القائمة
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.VERTICAL);
+        footer.setGravity(Gravity.CENTER);
+        footer.setPadding(dp(12), dp(12), dp(12), dp(18));
+        footer.setBackgroundColor(CARD_DARK);
 
         drawerTotalTv = new TextView(this);
         drawerTotalTv.setTextColor(0xFF34D399);
         drawerTotalTv.setTextSize(13);
-        drawerTotalTv.setPadding(0, dp(6), 0, dp(18));
-        drawerPanel.addView(drawerTotalTv);
+        footer.addView(drawerTotalTv);
 
-        Button dLicense = createActionButton("تفعيل الاشتراك", 0xFFB45309, 0xFFD97706);
-        dLicense.setOnClickListener(v -> {
-            closeDrawer();
-            showActivationDialog();
-        });
-        drawerPanel.addView(dLicense, withBottomMargin(fullWidth(), 10));
+        TextView verTv = new TextView(this);
+        verTv.setText("الإصدار v1.0.0");
+        verTv.setTextColor(0xFF94A3B8);
+        verTv.setTextSize(12);
+        footer.addView(verTv);
 
-        Button dContacts = createActionButton("صلاحيات جهات الاتصال", TEAL_START, TEAL_END);
-        dContacts.setOnClickListener(v -> {
-            closeDrawer();
-            requestContacts();
-        });
-        drawerPanel.addView(dContacts, withBottomMargin(fullWidth(), 10));
+        drawerPanel.addView(footer, fullWidth());
 
-        Button dAcc = createActionButton("إعدادات إمكانية الوصول", 0xFF1E3A8A, 0xFF1D4ED8);
-        dAcc.setOnClickListener(v -> {
-            closeDrawer();
-            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-        });
-        drawerPanel.addView(dAcc, withBottomMargin(fullWidth(), 10));
-
-        Button dWa = createActionButton("فتح واتساب", ACCENT_GREEN, 0xFF15803D);
-        dWa.setOnClickListener(v -> {
-            closeDrawer();
-            openWhatsApp();
-        });
-        drawerPanel.addView(dWa, fullWidth());
-
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(270), ViewGroup.LayoutParams.MATCH_PARENT);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(280), ViewGroup.LayoutParams.MATCH_PARENT);
         params.gravity = Gravity.END;
         drawerOverlay.addView(drawerPanel, params);
+    }
+
+    private Button makeDrawerItem(String label, View.OnClickListener listener) {
+        Button btn = new Button(this);
+        btn.setText(label);
+        btn.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        btn.setTextColor(Color.WHITE);
+        btn.setTextSize(14);
+        btn.setPadding(dp(14), dp(12), dp(14), dp(12));
+        btn.setBackground(makeCardDrawable(0xFF132030, 10));
+        btn.setOnClickListener(listener);
+        LinearLayout.LayoutParams lp = fullWidth();
+        lp.bottomMargin = dp(8);
+        btn.setLayoutParams(lp);
+        return btn;
+    }
+
+    private void showPrefixDialog() {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        final EditText input = new EditText(this);
+        input.setText(prefs.getString(KEY_PREFIX, DEFAULT_PREFIX).trim());
+        input.setHint("مثال: عميل رقم");
+
+        new AlertDialog.Builder(this)
+                .setTitle("تسمية الأرقام المحفوظة")
+                .setView(input)
+                .setPositiveButton("حفظ", (d, w) -> {
+                    String raw = input.getText().toString().trim();
+                    String finalPrefix = raw.isEmpty() ? DEFAULT_PREFIX : (raw.endsWith(" ") ? raw : raw + " ");
+                    prefs.edit().putString(KEY_PREFIX, finalPrefix).apply();
+                    refreshStatus();
+                    Toast.makeText(this, "تم حفظ التسمية: " + finalPrefix + "1", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void showPermissionsDialog() {
+        String[] items = {
+                "السماح بالوصول لجهات الاتصال",
+                "تفعيل خدمة إمكانية الوصول",
+                "فتح واتساب"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("إدارة الصلاحيات")
+                .setItems(items, (d, which) -> {
+                    if (which == 0) requestContacts(false);
+                    else if (which == 1) startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                    else openWhatsApp();
+                })
+                .show();
+    }
+
+    private void showAuditDialog() {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        int count = prefs.getInt("count", 0);
+        String lastPhone = prefs.getString("last_phone", "لا يوجد");
+        String prefix = prefs.getString(KEY_PREFIX, DEFAULT_PREFIX).trim();
+        boolean acc = isAccessibilityServiceEnabled();
+        boolean contacts = hasContactsPermission();
+        String code = LicenseManager.getSavedCode(this);
+
+        String report = "إجمالي العملاء: " + count +
+                "\nآخر رقم محفوظ: " + lastPhone +
+                "\nالتسمية الحالية: " + prefix +
+                "\nصلاحية جهات الاتصال: " + (contacts ? "مفعّلة" : "غير مفعّلة") +
+                "\nإمكانية الوصول: " + (acc ? "مفعّلة" : "غير مفعّلة") +
+                "\nحالة الاشتراك: " + (code != null && !code.trim().isEmpty() ? "كود مسجّل" : "مجاني محدود");
+
+        new AlertDialog.Builder(this)
+                .setTitle("السجل والتدقيق")
+                .setMessage(report)
+                .setPositiveButton("تصدير CSV", (d, w) -> exportCustomersCsv())
+                .setNegativeButton("إغلاق", null)
+                .show();
+    }
+
+    private void showSavedCustomersDialog() {
+        if (!hasContactsPermission()) {
+            Toast.makeText(this, "يرجى منح صلاحية جهات الاتصال أولاً", Toast.LENGTH_SHORT).show();
+            requestContacts(false);
+            return;
+        }
+        List<CustomerRecord> list = queryCustomerContacts();
+        if (list.isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("العملاء المحفوظون")
+                    .setMessage("لم يتم العثور على جهات اتصال مطابقة للتسمية الحالية.")
+                    .setPositiveButton("حسناً", null)
+                    .show();
+            return;
+        }
+
+        StringBuilder sb = new StringBuilder();
+        int limit = Math.min(list.size(), 50);
+        for (int i = 0; i < limit; i++) {
+            CustomerRecord r = list.get(i);
+            sb.append(i + 1).append(". ").append(r.name).append(" — ").append(r.phone).append("\n");
+        }
+        if (list.size() > 50) {
+            sb.append("\n... والباقي في ملف CSV (الإجمالي: ").append(list.size()).append(")");
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("العملاء المحفوظون (" + list.size() + ")")
+                .setMessage(sb.toString())
+                .setPositiveButton("تصدير CSV", (d, w) -> exportCustomersCsv())
+                .setNegativeButton("إغلاق", null)
+                .show();
+    }
+
+    private void exportCustomersCsv() {
+        if (!hasContactsPermission()) {
+            pendingExportAfterPermission = true;
+            requestContacts(true);
+            return;
+        }
+
+        List<CustomerRecord> records = queryCustomerContacts();
+        StringBuilder csv = new StringBuilder();
+        csv.append("\uFEFF"); // UTF-8 BOM لفتح العربية بشكل صحيح في Excel
+        csv.append("الرقم التسلسلي,الاسم,رقم الهاتف\n");
+        for (int i = 0; i < records.size(); i++) {
+            CustomerRecord r = records.get(i);
+            csv.append(i + 1).append(",")
+                    .append(escapeCsv(r.name)).append(",")
+                    .append(escapeCsv(r.phone)).append("\n");
+        }
+
+        String stamp = new SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(new Date());
+        String fileName = "hatami_customers_" + stamp + ".csv";
+        byte[] bytes = csv.toString().getBytes(StandardCharsets.UTF_8);
+
+        Uri savedUri = saveCsvToDownloads(fileName, bytes);
+        if (savedUri == null) {
+            Toast.makeText(this, "تعذر حفظ ملف التقرير CSV", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("تم تصدير التقرير (CSV)")
+                .setMessage("عدد العملاء في التقرير: " + records.size() + "\nاسم الملف: " + fileName)
+                .setPositiveButton("مشاركة الملف", (d, w) -> {
+                    Intent share = new Intent(Intent.ACTION_SEND);
+                    share.setType("text/csv");
+                    share.putExtra(Intent.EXTRA_STREAM, savedUri);
+                    share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(share, "مشاركة تقرير العملاء"));
+                })
+                .setNegativeButton("إغلاق", null)
+                .show();
+    }
+
+    private Uri saveCsvToDownloads(String fileName, byte[] bytes) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentResolver resolver = getContentResolver();
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+                values.put(MediaStore.Downloads.MIME_TYPE, "text/csv");
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) return null;
+                try (OutputStream os = resolver.openOutputStream(uri)) {
+                    if (os == null) return null;
+                    os.write(bytes);
+                }
+                return uri;
+            } else {
+                File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                if (!dir.exists() && !dir.mkdirs()) return null;
+                File file = new File(dir, fileName);
+                try (FileOutputStream fos = new FileOutputStream(file)) {
+                    fos.write(bytes);
+                }
+                return Uri.fromFile(file);
+            }
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private List<CustomerRecord> queryCustomerContacts() {
+        List<CustomerRecord> results = new ArrayList<>();
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        String prefix = prefs.getString(KEY_PREFIX, DEFAULT_PREFIX).trim();
+
+        ContentResolver resolver = getContentResolver();
+        Cursor cursor = null;
+        try {
+            cursor = resolver.query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    new String[]{
+                            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                            ContactsContract.CommonDataKinds.Phone.NUMBER
+                    },
+                    null,
+                    null,
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
+            );
+            if (cursor != null) {
+                int nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME);
+                int numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER);
+                while (cursor.moveToNext()) {
+                    String name = nameIdx >= 0 ? cursor.getString(nameIdx) : "";
+                    String phone = numIdx >= 0 ? cursor.getString(numIdx) : "";
+                    if (name == null) name = "";
+                    if (phone == null) phone = "";
+                    if (prefix.isEmpty() || name.startsWith(prefix)) {
+                        results.add(new CustomerRecord(name.trim(), phone.trim()));
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+        return results;
+    }
+
+    private String escapeCsv(String value) {
+        String safe = value == null ? "" : value.replace("\"", "\"\"");
+        return "\"" + safe + "\"";
     }
 
     private void showActivationDialog() {
@@ -460,11 +756,10 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "جاري التحقق...", Toast.LENGTH_SHORT).show();
             LicenseManager.activateCode(this, code, (ok, message, expiresAt) -> runOnUiThread(() -> {
                 if (ok) {
-                    SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-                    prefs.edit()
-                        .putBoolean(KEY_LIMIT_REACHED, false)
-                        .putBoolean(KEY_LIMIT_DIALOG_SHOWN, false)
-                        .apply();
+                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                            .putBoolean(KEY_LIMIT_REACHED, false)
+                            .putBoolean(KEY_LIMIT_DIALOG_SHOWN, false)
+                            .apply();
                 }
                 refreshStatus();
                 String info = message + (expiresAt != null && !expiresAt.isEmpty() ? "\nينتهي: " + expiresAt : "");
@@ -475,7 +770,6 @@ public class MainActivity extends Activity {
                         .show();
             }));
         });
-
         builder.setNegativeButton("إلغاء", null);
         builder.show();
     }
@@ -519,24 +813,10 @@ public class MainActivity extends Activity {
         ((LinearLayout) splashView).addView(sTitle);
     }
 
-    private void savePrefix() {
-        String raw = prefixInput.getText().toString().trim();
-        String finalPrefix = raw.isEmpty() ? DEFAULT_PREFIX : (raw.endsWith(" ") ? raw : raw + " ");
-
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        prefs.edit().putString(KEY_PREFIX, finalPrefix).apply();
-
-        prefixInput.setText(finalPrefix.trim());
-        updateInfoText(finalPrefix);
-        Toast.makeText(this, "تم حفظ التسمية: " + finalPrefix + "1", Toast.LENGTH_SHORT).show();
-    }
-
-    private void updateInfoText(String prefix) {
-        String cleanPrefix = prefix.trim();
-        infoBodyTv.setText(
-            "افتح محادثة واتساب غير محفوظ رقمها. إذا ظهر رقم الهاتف في شريط المحادثة، سيحفظه التطبيق باسم "
-            + cleanPrefix + " 1 ثم " + cleanPrefix + " 2 وهكذا دون تكرار."
-        );
+    private void toggleDarkMode() {
+        boolean next = !isDarkMode();
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(KEY_DARK_MODE, next).apply();
+        recreate();
     }
 
     private void openDrawer() {
@@ -557,73 +837,66 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void requestContacts() {
-        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED ||
-            checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+    private void openSupportWhatsApp() {
+        String digits = SUPPORT_PHONE.replaceAll("[^0-9]", "");
+        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + digits)));
+    }
+
+    private boolean hasContactsPermission() {
+        return checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED &&
+                checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void requestContacts(boolean forExport) {
+        pendingExportAfterPermission = forExport;
+        if (!hasContactsPermission()) {
             requestPermissions(
-                new String[]{Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS},
-                CONTACTS_PERMISSION
+                    new String[]{Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS},
+                    CONTACTS_PERMISSION
             );
+        } else if (forExport) {
+            exportCustomersCsv();
         } else {
             refreshStatus();
         }
     }
 
     private void refreshStatus() {
-        boolean contactsGranted =
-            checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED &&
-            checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED;
-
+        boolean contactsGranted = hasContactsPermission();
         boolean accessibilityEnabled = isAccessibilityServiceEnabled();
 
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         int count = prefs.getInt("count", 0);
         boolean limitReached = prefs.getBoolean(KEY_LIMIT_REACHED, false) || count >= LicenseManager.FREE_LIMIT;
-        String lastPhone = prefs.getString("last_phone", "");
-        String prefix = prefs.getString(KEY_PREFIX, DEFAULT_PREFIX);
 
-        if (prefixInput != null && prefixInput.getText().toString().isEmpty()) {
-            prefixInput.setText(prefix.trim());
+        if (drawerTotalTv != null) {
+            drawerTotalTv.setText("إجمالي العملاء: " + count);
         }
-        if (infoBodyTv != null) {
-            updateInfoText(prefix);
-        }
-
-        totalCustomersTv.setText(String.valueOf(count));
-        drawerTotalTv.setText("إجمالي العملاء المحفوظين: " + count);
-        lastCustomerTv.setText(
-            lastPhone == null || lastPhone.isEmpty()
-                ? "آخر عميل محفوظ: لا يوجد بعد"
-                : "آخر عميل محفوظ: " + lastPhone
-        );
-
         updateSubscriptionCard(count);
 
-        serviceSwitch.setChecked(accessibilityEnabled);
-        connectionStatusTv.setText(accessibilityEnabled ? "الخدمة مفعّلة في النظام" : "الخدمة غير مفعّلة");
+        if (connectionStatusTv != null) {
+            connectionStatusTv.setText(accessibilityEnabled ? "حالة الاتصال: متصل (الخدمة نشطة)" : "حالة الاتصال: غير متصل");
+        }
 
-        if (limitReached && !LicenseManager.canSaveMore(this, count)) {
-            warningBannerTv.setText("انتهى الحد المجاني (" + LicenseManager.FREE_LIMIT + " عميل). اضغط هنا أو على «تفعيل الاشتراك» لإدخال الكود.");
-            warningBannerTv.setBackground(makeCardDrawable(0xFF5C1D24, 12));
-        } else if (!contactsGranted && !accessibilityEnabled) {
-            warningBannerTv.setText("تنبيه: يلزم تفعيل صلاحية جهات الاتصال وخدمة إمكانية الوصول لبدء الحفظ التلقائي.");
-            warningBannerTv.setBackground(makeCardDrawable(0xFF3B1D24, 12));
-        } else if (!contactsGranted) {
-            warningBannerTv.setText("تنبيه: صلاحية جهات الاتصال تحتاج إلى تفعيل.");
-            warningBannerTv.setBackground(makeCardDrawable(0xFF3B2F1D, 12));
-        } else if (!accessibilityEnabled) {
-            warningBannerTv.setText("تنبيه: فعّل خدمة إمكانية الوصول من إعدادات أندرويد.");
-            warningBannerTv.setBackground(makeCardDrawable(0xFF3B2F1D, 12));
-        } else {
-            warningBannerTv.setText("جاهز: خدمة حفظ العملاء نشطة وتعمل في الخلفية.");
-            warningBannerTv.setBackground(makeCardDrawable(0xFF143326, 12));
+        if (warningBannerTv != null) {
+            if (limitReached && !LicenseManager.canSaveMore(this, count)) {
+                warningBannerTv.setText("انتهى الحد المجاني (" + LicenseManager.FREE_LIMIT + " عميل). اضغط على المفتاح أو التفعيل لإدخال الكود.");
+            } else if (!contactsGranted && !accessibilityEnabled) {
+                warningBannerTv.setText("يلزم تفعيل صلاحية جهات الاتصال وخدمة إمكانية الوصول لبدء الحفظ التلقائي.");
+            } else if (!contactsGranted) {
+                warningBannerTv.setText("صلاحية جهات الاتصال مطلوبة لقراءة وتصدير العملاء.");
+            } else if (!accessibilityEnabled) {
+                warningBannerTv.setText("فعّل خدمة إمكانية الوصول من إعدادات أندرويد.");
+            } else {
+                warningBannerTv.setText("جاهز: خدمة حفظ العملاء وتصدير CSV تعمل محلياً.");
+            }
         }
     }
 
     private boolean isAccessibilityServiceEnabled() {
         String enabled = Settings.Secure.getString(
-            getContentResolver(),
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+                getContentResolver(),
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         );
         if (enabled == null || enabled.isEmpty()) return false;
         return enabled.toLowerCase().contains(getPackageName().toLowerCase());
@@ -633,19 +906,90 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         refreshStatus();
+        if (requestCode == CONTACTS_PERMISSION && pendingExportAfterPermission && hasContactsPermission()) {
+            pendingExportAfterPermission = false;
+            exportCustomersCsv();
+        } else {
+            pendingExportAfterPermission = false;
+        }
+    }
+
+    private LinearLayout makeSectionCard(int color) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(14), dp(14), dp(14));
+        card.setBackground(makeCardDrawable(color, 16));
+        return card;
+    }
+
+    private TextView makeSectionTitle(String title, int color) {
+        TextView tv = new TextView(this);
+        tv.setText(title);
+        tv.setTextColor(color);
+        tv.setTextSize(15);
+        return tv;
+    }
+
+    private Switch addSwitchRow(LinearLayout parent, String title, String sub, boolean initial,
+                                int titleColor, int subColor, android.widget.CompoundButton.OnCheckedChangeListener listener) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(8), 0, dp(4));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextColor(titleColor);
+        t.setTextSize(13);
+        TextView s = new TextView(this);
+        s.setText(sub);
+        s.setTextColor(subColor);
+        s.setTextSize(11);
+        texts.addView(t);
+        texts.addView(s);
+
+        row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Switch sw = new Switch(this);
+        sw.setChecked(initial);
+        sw.setOnCheckedChangeListener(listener);
+        row.addView(sw);
+
+        parent.addView(row);
+        return sw;
+    }
+
+    private LinearLayout makeInfoRow(String label, String value, int valueColor, int labelColor) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(8), 0, 0);
+
+        TextView l = new TextView(this);
+        l.setText(label);
+        l.setTextColor(labelColor);
+        l.setTextSize(13);
+        row.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView v = new TextView(this);
+        v.setText(value);
+        v.setTextColor(valueColor);
+        v.setTextSize(13);
+        row.addView(v);
+        return row;
     }
 
     private Button createActionButton(String text, int startColor, int endColor) {
         Button btn = new Button(this);
         btn.setText(text);
         btn.setTextColor(Color.WHITE);
-        btn.setTextSize(14);
-        btn.setPadding(dp(16), dp(13), dp(16), dp(13));
+        btn.setTextSize(13);
+        btn.setPadding(dp(12), dp(11), dp(12), dp(11));
         GradientDrawable gd = new GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            new int[]{startColor, endColor}
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{startColor, endColor}
         );
-        gd.setCornerRadius(dp(12));
+        gd.setCornerRadius(dp(10));
         btn.setBackground(gd);
         return btn;
     }
@@ -663,15 +1007,15 @@ public class MainActivity extends Activity {
 
     private LinearLayout.LayoutParams fullWidth() {
         return new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
         );
     }
 
     private FrameLayout.LayoutParams fullMatch() {
         return new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
         );
     }
 

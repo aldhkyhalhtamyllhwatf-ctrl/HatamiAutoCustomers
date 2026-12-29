@@ -105,7 +105,7 @@ public class WhatsAppAccessibilityService extends AccessibilityService {
             ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
                 .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
                 .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)
-                .withValue(ContactsContract.Data.NUMBER, number)
+                .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, number)
                 .withValue(ContactsContract.CommonDataKinds.Phone.TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE).build());
             getContentResolver().applyBatch(ContactsContract.AUTHORITY, ops);
             prefs.edit()

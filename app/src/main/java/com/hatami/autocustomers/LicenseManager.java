@@ -86,3 +86,38 @@ public class LicenseManager {
                 }
 
                 int status = conn.getResponseCode();
+                InputStream is = (status >= 200 && status < 300) ? conn.getInputStream() : conn.getErrorStream();
+                StringBuilder sb = new StringBuilder();
+                if (is != null) {
+                    try (BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = br.readLine()) != null) {
+                            sb.append(line);
+                        }
+                    }
+                }
+                conn.disconnect();
+
+                JSONObject res = new JSONObject(sb.toString());
+                boolean ok = res.optBoolean("ok", false);
+                String msg = res.optString("message", ok ? "تم التفعيل بنجاح" : "كود غير صالح");
+                String expiresAt = res.optString("expires_at", "");
+
+                SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                sp.edit()
+                        .putBoolean("active", ok)
+                        .putString("code", code.trim())
+                        .putString("expires_at", expiresAt)
+                        .apply();
+
+                if (cb != null) {
+                    cb.onResult(ok, msg, expiresAt);
+                }
+            } catch (Exception e) {
+                if (cb != null) {
+                    cb.onResult(false, "تعذر الاتصال بالسيرفر: " + e.getMessage(), "");
+                }
+            }
+        }).start();
+    }
+}

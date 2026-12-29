@@ -12,6 +12,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -61,13 +62,44 @@ public class MainActivity extends Activity {
 
     private static final String SUPPORT_PHONE = "967782136866";
 
-    private static final int BG_DARK = 0xFF0E1722;
-    private static final int CARD_DARK = 0xFF162232;
-    private static final int BG_LIGHT = 0xFFF1F5F9;
-    private static final int CARD_LIGHT = 0xFFFFFFFF;
     private static final int ACCENT_GREEN = 0xFF16A34A;
     private static final int TEAL_START = 0xFF0EA5A4;
     private static final int TEAL_END = 0xFF108981;
+    private static final int GOLD_ACCENT = 0xFFEAB308;
+
+    private static class ThemePalette {
+        final boolean dark;
+        final int bg;
+        final int cardStart;
+        final int cardEnd;
+        final int border;
+        final int textPrimary;
+        final int textMuted;
+        final int inputBg;
+
+        ThemePalette(boolean dark) {
+            this.dark = dark;
+            if (dark) {
+                bg = 0xFF09111A;
+                cardStart = 0xFF132234;
+                cardEnd = 0xFF0E1A28;
+                border = 0xFF22364D;
+                textPrimary = Color.WHITE;
+                textMuted = 0xFF94A3B8;
+                inputBg = 0xFF0A1420;
+            } else {
+                bg = 0xFFF1F5F9;
+                cardStart = 0xFFFFFFFF;
+                cardEnd = 0xFFF8FAFC;
+                border = 0xFFCBD5E1;
+                textPrimary = 0xFF0F172A;
+                textMuted = 0xFF475569;
+                inputBg = 0xFFE2E8F0;
+            }
+        }
+    }
+
+    private ThemePalette palette;
 
     private FrameLayout rootContainer;
     private View splashView;
@@ -75,6 +107,8 @@ public class MainActivity extends Activity {
     private FrameLayout drawerOverlay;
     private LinearLayout drawerPanel;
 
+    private TextView heroStatusDotTv;
+    private TextView heroStatusTextTv;
     private TextView drawerTotalTv;
     private TextView statTotalTv;
     private TextView statLastPhoneTv;
@@ -98,6 +132,7 @@ public class MainActivity extends Activity {
     private TextView tvSupportPhone;
 
     private boolean pendingExportAfterPermission = false;
+    private String currentLastPhone = "لا يوجد";
 
     private static class CustomerRecord {
         final String name;
@@ -112,11 +147,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        palette = new ThemePalette(isDarkMode());
+
         getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        getWindow().setStatusBarColor(BG_DARK);
+        getWindow().setStatusBarColor(palette.bg);
 
         rootContainer = new FrameLayout(this);
-        rootContainer.setBackgroundColor(BG_DARK);
+        rootContainer.setBackgroundColor(palette.bg);
 
         buildMainScreen();
         buildDrawerOverlay();
@@ -131,7 +168,11 @@ public class MainActivity extends Activity {
 
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             if (splashView != null) {
-                splashView.setVisibility(View.GONE);
+                splashView.animate()
+                        .alpha(0f)
+                        .setDuration(280)
+                        .withEndAction(() -> splashView.setVisibility(View.GONE))
+                        .start();
             }
             maybeShowLimitDialog();
         }, 1000);
@@ -152,10 +193,12 @@ public class MainActivity extends Activity {
 
     private void styleDarkDialog(AlertDialog dialog) {
         if (dialog.getWindow() != null) {
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xFF122030);
-            bg.setCornerRadius(dp(18));
-            bg.setStroke(dp(1), 0xFF23384F);
+            GradientDrawable bg = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0xFF152538, 0xFF0E1926}
+            );
+            bg.setCornerRadius(dp(20));
+            bg.setStroke(dp(1), 0xFF2B435E);
             dialog.getWindow().setBackgroundDrawable(bg);
         }
     }
@@ -165,40 +208,37 @@ public class MainActivity extends Activity {
     }
 
     private void buildMainScreen() {
-        boolean dark = isDarkMode();
-        int bgColor = dark ? BG_DARK : BG_LIGHT;
-        int cardColor = dark ? CARD_DARK : CARD_LIGHT;
-        int textPrimary = dark ? Color.WHITE : 0xFF0F172A;
-        int textMuted = dark ? 0xFF94A3B8 : 0xFF475569;
-
         mainScreen = new LinearLayout(this);
         mainScreen.setOrientation(LinearLayout.VERTICAL);
-        mainScreen.setBackgroundColor(bgColor);
+        mainScreen.setBackgroundColor(palette.bg);
 
-        // شريط علوي
+        // شريط علوي أنيق
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         topBar.setPadding(dp(12), dp(12), dp(12), dp(12));
-        topBar.setBackgroundColor(cardColor);
+        topBar.setBackgroundColor(palette.cardStart);
 
         ImageButton themeBtn = new ImageButton(this);
         themeBtn.setImageResource(android.R.drawable.ic_menu_day);
-        themeBtn.setBackgroundColor(Color.TRANSPARENT);
-        themeBtn.setColorFilter(dark ? 0xFFFBBF24 : 0xFF0F172A);
+        themeBtn.setBackground(makeCardDrawable(palette.inputBg, 10));
+        themeBtn.setColorFilter(palette.dark ? GOLD_ACCENT : palette.textPrimary);
         themeBtn.setOnClickListener(v -> toggleDarkMode());
         topBar.addView(themeBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
 
         ImageButton keyBtn = new ImageButton(this);
         keyBtn.setImageResource(android.R.drawable.ic_lock_idle_lock);
-        keyBtn.setBackgroundColor(Color.TRANSPARENT);
-        keyBtn.setColorFilter(0xFF22C55E);
+        keyBtn.setBackground(makeCardDrawable(0xFF113227, 10));
+        keyBtn.setColorFilter(0xFF34D399);
         keyBtn.setOnClickListener(v -> showActivationDialog());
-        topBar.addView(keyBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        LinearLayout.LayoutParams keyLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        keyLp.setMarginStart(dp(6));
+        topBar.addView(keyBtn, keyLp);
 
         TextView screenTitle = new TextView(this);
         screenTitle.setText("الحطامي للهواتف الذكية");
-        screenTitle.setTextColor(textPrimary);
+        screenTitle.setTextColor(palette.textPrimary);
+        screenTitle.setTypeface(Typeface.DEFAULT_BOLD);
         screenTitle.setTextSize(17);
         screenTitle.setGravity(Gravity.CENTER);
         topBar.addView(screenTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -206,8 +246,8 @@ public class MainActivity extends Activity {
         Button menuBtn = new Button(this);
         menuBtn.setText("☰");
         menuBtn.setTextSize(18);
-        menuBtn.setTextColor(textPrimary);
-        menuBtn.setBackground(makeCardDrawable(dark ? 0xFF1E2D40 : 0xFFE2E8F0, 10));
+        menuBtn.setTextColor(palette.textPrimary);
+        menuBtn.setBackground(makeCardDrawable(palette.inputBg, 10));
         menuBtn.setOnClickListener(v -> openDrawer());
         topBar.addView(menuBtn, new LinearLayout.LayoutParams(dp(44), dp(40)));
 
@@ -217,23 +257,93 @@ public class MainActivity extends Activity {
         scroll.setFillViewport(true);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(14), dp(14), dp(14), dp(24));
+        content.setPadding(dp(14), dp(14), dp(14), dp(26));
+
+        // بطاقة البطل (Hero Card)
+        LinearLayout heroCard = new LinearLayout(this);
+        heroCard.setOrientation(LinearLayout.HORIZONTAL);
+        heroCard.setGravity(Gravity.CENTER_VERTICAL);
+        heroCard.setPadding(dp(16), dp(16), dp(16), dp(16));
+        GradientDrawable heroBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF0F2B36, 0xFF132234, 0xFF0E3A2F}
+        );
+        heroBg.setCornerRadius(dp(20));
+        heroBg.setStroke(dp(1), 0xFF28535E);
+        heroCard.setBackground(heroBg);
+
+        FrameLayout logoFrame = new FrameLayout(this);
+        logoFrame.setBackground(makeCircleDrawable(0xFF163242, 0xFF34D399, 2));
+        logoFrame.setPadding(dp(4), dp(4), dp(4), dp(4));
+
+        ImageView logo = new ImageView(this);
+        int logoRes = getResources().getIdentifier("hatami_logo", "drawable", getPackageName());
+        if (logoRes != 0) {
+            logo.setImageResource(logoRes);
+            logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            logoFrame.addView(logo, fullMatch());
+        }
+        heroCard.addView(logoFrame, new LinearLayout.LayoutParams(dp(62), dp(62)));
+
+        LinearLayout heroTexts = new LinearLayout(this);
+        heroTexts.setOrientation(LinearLayout.VERTICAL);
+        heroTexts.setPadding(dp(14), 0, 0, 0);
+
+        TextView heroTitle = new TextView(this);
+        heroTitle.setText("الحطامي للهواتف الذكية");
+        heroTitle.setTextColor(Color.WHITE);
+        heroTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        heroTitle.setTextSize(17);
+        heroTexts.addView(heroTitle);
+
+        TextView heroSub = new TextView(this);
+        heroSub.setText("نظام حفظ عملاء واتساب وتصدير CSV");
+        heroSub.setTextColor(0xFFCBD5E1);
+        heroSub.setTextSize(12);
+        heroSub.setPadding(0, dp(2), 0, dp(6));
+        heroTexts.addView(heroSub);
+
+        LinearLayout pill = new LinearLayout(this);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(dp(10), dp(4), dp(10), dp(4));
+        pill.setBackground(makeCardDrawable(0xFF0B1C24, 20));
+
+        heroStatusDotTv = new TextView(this);
+        heroStatusDotTv.setText("● ");
+        heroStatusDotTv.setTextSize(11);
+        pill.addView(heroStatusDotTv);
+
+        heroStatusTextTv = new TextView(this);
+        heroStatusTextTv.setText("بانتظار التفعيل");
+        heroStatusTextTv.setTextColor(Color.WHITE);
+        heroStatusTextTv.setTextSize(11);
+        pill.addView(heroStatusTextTv);
+
+        heroTexts.addView(pill, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+
+        heroCard.addView(heroTexts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        content.addView(heroCard, withBottomMargin(fullWidth(), 12));
 
         // بطاقتا إحصاء سريعة
         LinearLayout statsRow = new LinearLayout(this);
         statsRow.setOrientation(LinearLayout.HORIZONTAL);
 
-        LinearLayout totalCard = makeSectionCard(cardColor);
+        LinearLayout totalCard = makeSectionCard();
         TextView totalLbl = new TextView(this);
         totalLbl.setText("إجمالي العملاء");
-        totalLbl.setTextColor(textMuted);
+        totalLbl.setTextColor(palette.textMuted);
         totalLbl.setTextSize(12);
         totalCard.addView(totalLbl);
 
         statTotalTv = new TextView(this);
         statTotalTv.setText("0");
         statTotalTv.setTextColor(0xFF34D399);
-        statTotalTv.setTextSize(22);
+        statTotalTv.setTypeface(Typeface.DEFAULT_BOLD);
+        statTotalTv.setTextSize(24);
         statTotalTv.setPadding(0, dp(4), 0, 0);
         totalCard.addView(statTotalTv);
 
@@ -241,16 +351,27 @@ public class MainActivity extends Activity {
         statLeft.setMarginEnd(dp(6));
         statsRow.addView(totalCard, statLeft);
 
-        LinearLayout lastCard = makeSectionCard(cardColor);
+        LinearLayout lastCard = makeSectionCard();
+        lastCard.setOnClickListener(v -> {
+            if (currentLastPhone != null && !currentLastPhone.equals("لا يوجد")) {
+                ClipboardManager cb = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cb != null) {
+                    cb.setPrimaryClip(ClipData.newPlainText("last_phone", currentLastPhone));
+                    Toast.makeText(this, "تم نسخ آخر رقم محفوظ", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+
         TextView lastLbl = new TextView(this);
-        lastLbl.setText("آخر عميل مضاف");
-        lastLbl.setTextColor(textMuted);
+        lastLbl.setText("آخر عميل مضاف (نسخ)");
+        lastLbl.setTextColor(palette.textMuted);
         lastLbl.setTextSize(12);
         lastCard.addView(lastLbl);
 
         statLastPhoneTv = new TextView(this);
         statLastPhoneTv.setText("لا يوجد");
-        statLastPhoneTv.setTextColor(textPrimary);
+        statLastPhoneTv.setTextColor(palette.textPrimary);
+        statLastPhoneTv.setTypeface(Typeface.DEFAULT_BOLD);
         statLastPhoneTv.setTextSize(14);
         statLastPhoneTv.setMaxLines(2);
         statLastPhoneTv.setPadding(0, dp(6), 0, 0);
@@ -287,10 +408,11 @@ public class MainActivity extends Activity {
 
         content.addView(quickRow, withBottomMargin(fullWidth(), 12));
 
-        // شارة حالة الاشتراك أعلى البطاقة
+        // شارة حالة الاشتراك
         planBadgeTv = new TextView(this);
         planBadgeTv.setTextSize(12);
-        planBadgeTv.setPadding(dp(12), dp(5), dp(12), dp(5));
+        planBadgeTv.setTypeface(Typeface.DEFAULT_BOLD);
+        planBadgeTv.setPadding(dp(14), dp(6), dp(14), dp(6));
         planBadgeTv.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -303,7 +425,7 @@ public class MainActivity extends Activity {
         attachSubscriptionCard(content);
 
         // بطاقة حالة الاتصال
-        LinearLayout statusCard = makeSectionCard(cardColor);
+        LinearLayout statusCard = makeSectionCard();
         LinearLayout statusRow = new LinearLayout(this);
         statusRow.setOrientation(LinearLayout.HORIZONTAL);
         statusRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -316,7 +438,7 @@ public class MainActivity extends Activity {
         ImageButton refreshBtn = new ImageButton(this);
         refreshBtn.setImageResource(android.R.drawable.ic_popup_sync);
         refreshBtn.setBackgroundColor(Color.TRANSPARENT);
-        refreshBtn.setColorFilter(textMuted);
+        refreshBtn.setColorFilter(palette.textMuted);
         refreshBtn.setOnClickListener(v -> {
             refreshStatus();
             Toast.makeText(this, "تم تحديث الحالة", Toast.LENGTH_SHORT).show();
@@ -327,7 +449,7 @@ public class MainActivity extends Activity {
         statusCard.addView(statusRow);
 
         warningBannerTv = new TextView(this);
-        warningBannerTv.setTextColor(textMuted);
+        warningBannerTv.setTextColor(palette.textMuted);
         warningBannerTv.setTextSize(12);
         warningBannerTv.setPadding(0, dp(6), 0, 0);
         statusCard.addView(warningBannerTv);
@@ -335,8 +457,8 @@ public class MainActivity extends Activity {
         content.addView(statusCard, withBottomMargin(fullWidth(), 12));
 
         // إعدادات المظهر
-        LinearLayout themeCard = makeSectionCard(cardColor);
-        themeCard.addView(makeSectionTitle("إعدادات المظهر", textPrimary));
+        LinearLayout themeCard = makeSectionCard();
+        themeCard.addView(makeSectionTitle("إعدادات المظهر"));
 
         LinearLayout darkRow = new LinearLayout(this);
         darkRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -345,12 +467,12 @@ public class MainActivity extends Activity {
 
         TextView darkLabel = new TextView(this);
         darkLabel.setText("تشغيل المظهر الداكن (Dark Mode)");
-        darkLabel.setTextColor(textMuted);
+        darkLabel.setTextColor(palette.textMuted);
         darkLabel.setTextSize(14);
         darkRow.addView(darkLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         darkModeSwitch = new Switch(this);
-        darkModeSwitch.setChecked(dark);
+        darkModeSwitch.setChecked(palette.dark);
         darkModeSwitch.setOnCheckedChangeListener((btn, checked) -> {
             if (checked != isDarkMode()) {
                 getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(KEY_DARK_MODE, checked).apply();
@@ -362,12 +484,12 @@ public class MainActivity extends Activity {
         content.addView(themeCard, withBottomMargin(fullWidth(), 12));
 
         // مزامنة حساب Gmail / Google
-        LinearLayout gmailCard = makeSectionCard(cardColor);
-        gmailCard.addView(makeSectionTitle("مزامنة حساب Gmail / Google", textPrimary));
+        LinearLayout gmailCard = makeSectionCard();
+        gmailCard.addView(makeSectionTitle("مزامنة حساب Gmail / Google"));
 
         TextView gmailHint = new TextView(this);
         gmailHint.setText("عنوان حساب Gmail للعملاء (حفظ محلي - الربط السحابي المباشر يتطلب إعداد API):");
-        gmailHint.setTextColor(textMuted);
+        gmailHint.setTextColor(palette.textMuted);
         gmailHint.setTextSize(12);
         gmailCard.addView(gmailHint, withBottomMargin(fullWidth(), 8));
 
@@ -375,12 +497,12 @@ public class MainActivity extends Activity {
         gmailInput = new EditText(this);
         gmailInput.setHint("example@gmail.com");
         gmailInput.setHintTextColor(0xFF64748B);
-        gmailInput.setTextColor(textPrimary);
+        gmailInput.setTextColor(palette.textPrimary);
         gmailInput.setText(prefs.getString(KEY_GMAIL_EMAIL, ""));
         gmailInput.setTextSize(14);
         gmailInput.setSingleLine(true);
         gmailInput.setPadding(dp(12), dp(10), dp(12), dp(10));
-        gmailInput.setBackground(makeCardDrawable(dark ? 0xFF0E1722 : 0xFFE2E8F0, 10));
+        gmailInput.setBackground(makeCardDrawable(palette.inputBg, 10));
         gmailCard.addView(gmailInput, withBottomMargin(fullWidth(), 10));
 
         autoSyncSwitch = addSwitchRow(
@@ -388,8 +510,6 @@ public class MainActivity extends Activity {
                 "المزامنة والتصدير التلقائي",
                 "حفظ التفضيل محلياً وإتاحة تصدير التقرير",
                 prefs.getBoolean(KEY_AUTO_SYNC, false),
-                textPrimary,
-                textMuted,
                 (buttonView, checked) -> prefs.edit().putBoolean(KEY_AUTO_SYNC, checked).apply()
         );
 
@@ -398,8 +518,6 @@ public class MainActivity extends Activity {
                 "التصدير التلقائي لقاعدة البيانات (CSV)",
                 "تجهيز ملف تقرير للعملاء عند الطلب",
                 prefs.getBoolean(KEY_AUTO_EXPORT, false),
-                textPrimary,
-                textMuted,
                 (buttonView, checked) -> prefs.edit().putBoolean(KEY_AUTO_EXPORT, checked).apply()
         );
 
@@ -426,12 +544,12 @@ public class MainActivity extends Activity {
         content.addView(gmailCard, withBottomMargin(fullWidth(), 12));
 
         // مطور النظام
-        LinearLayout devCard = makeSectionCard(cardColor);
-        devCard.addView(makeSectionTitle("مطور النظام", textPrimary));
+        LinearLayout devCard = makeSectionCard();
+        devCard.addView(makeSectionTitle("مطور النظام"));
 
         TextView devBody = new TextView(this);
         devBody.setText("الحطامي للهواتف الذكية - نظام حفظ عملاء واتساب وتصدير التقارير (Native Android).");
-        devBody.setTextColor(textMuted);
+        devBody.setTextColor(palette.textMuted);
         devBody.setTextSize(13);
         devBody.setPadding(0, dp(6), 0, dp(10));
         devCard.addView(devBody);
@@ -442,11 +560,11 @@ public class MainActivity extends Activity {
         content.addView(devCard, withBottomMargin(fullWidth(), 12));
 
         // التفاصيل القانونية وحالة الإصدار
-        LinearLayout legalCard = makeSectionCard(cardColor);
-        legalCard.addView(makeSectionTitle("التفاصيل القانونية وحالة الإصدار", textPrimary));
-        legalCard.addView(makeInfoRow("إصدار التطبيق", "1.0.0 (الحطامي للهواتف الذكية)", textPrimary, textMuted));
-        legalCard.addView(makeInfoRow("تسمية العملاء", prefs.getString(KEY_PREFIX, DEFAULT_PREFIX).trim(), textPrimary, textMuted));
-        legalCard.addView(makeInfoRow("سياسة الخصوصية", "محلية 100% على الجهاز", 0xFF34D399, textMuted));
+        LinearLayout legalCard = makeSectionCard();
+        legalCard.addView(makeSectionTitle("التفاصيل القانونية وحالة الإصدار"));
+        legalCard.addView(makeInfoRow("إصدار التطبيق", "1.0.0 (الحطامي للهواتف الذكية)", palette.textPrimary));
+        legalCard.addView(makeInfoRow("تسمية العملاء", prefs.getString(KEY_PREFIX, DEFAULT_PREFIX).trim(), palette.textPrimary));
+        legalCard.addView(makeInfoRow("سياسة الخصوصية", "محلية 100% على الجهاز", 0xFF34D399));
         content.addView(legalCard, fullWidth());
 
         scroll.addView(content);
@@ -458,7 +576,7 @@ public class MainActivity extends Activity {
         if (layoutRes == 0) return;
 
         subscriptionCardView = getLayoutInflater().inflate(layoutRes, content, false);
-        subscriptionCardView.setBackground(makeCardDrawable(0xFF122126, 16));
+        subscriptionCardView.setBackground(makeCardDrawable(0xFF122126, 18));
 
         tvPlanTitle = subscriptionCardView.findViewById(R.id.tvPlanTitle);
         tvPlanSubtitle = subscriptionCardView.findViewById(R.id.tvPlanSubtitle);
@@ -498,7 +616,7 @@ public class MainActivity extends Activity {
         String savedCode = LicenseManager.getSavedCode(this);
         boolean hasCode = savedCode != null && !savedCode.trim().isEmpty();
 
-        GradientDrawable cardBg = makeCardDrawable(0xFF122126, 16);
+        GradientDrawable cardBg = makeCardDrawable(0xFF122126, 18);
 
         if (canSaveMore && hasCode) {
             cardBg.setStroke(dp(1), 0xFF1F6E4A);
@@ -558,12 +676,13 @@ public class MainActivity extends Activity {
     private void buildDrawerOverlay() {
         drawerOverlay = new FrameLayout(this);
         drawerOverlay.setBackgroundColor(0x99000000);
+        drawerOverlay.setAlpha(0f);
         drawerOverlay.setVisibility(View.GONE);
         drawerOverlay.setOnClickListener(v -> closeDrawer());
 
         drawerPanel = new LinearLayout(this);
         drawerPanel.setOrientation(LinearLayout.VERTICAL);
-        drawerPanel.setBackgroundColor(BG_DARK);
+        drawerPanel.setBackgroundColor(0xFF0B1420);
         drawerPanel.setOnClickListener(v -> {});
 
         LinearLayout header = new LinearLayout(this);
@@ -587,6 +706,7 @@ public class MainActivity extends Activity {
         TextView dTitle = new TextView(this);
         dTitle.setText("الحطامي للهواتف الذكية");
         dTitle.setTextColor(Color.WHITE);
+        dTitle.setTypeface(Typeface.DEFAULT_BOLD);
         dTitle.setTextSize(18);
         dTitle.setPadding(0, dp(10), 0, dp(2));
         header.addView(dTitle);
@@ -637,7 +757,7 @@ public class MainActivity extends Activity {
         footer.setOrientation(LinearLayout.VERTICAL);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(dp(12), dp(12), dp(12), dp(18));
-        footer.setBackgroundColor(CARD_DARK);
+        footer.setBackgroundColor(0xFF122030);
 
         drawerTotalTv = new TextView(this);
         drawerTotalTv.setTextColor(0xFF34D399);
@@ -664,7 +784,7 @@ public class MainActivity extends Activity {
         btn.setTextColor(Color.WHITE);
         btn.setTextSize(14);
         btn.setPadding(dp(14), dp(12), dp(14), dp(12));
-        btn.setBackground(makeCardDrawable(0xFF132030, 10));
+        btn.setBackground(makeCardDrawable(0xFF142436, 12));
         btn.setOnClickListener(listener);
         LinearLayout.LayoutParams lp = fullWidth();
         lp.bottomMargin = dp(8);
@@ -679,7 +799,7 @@ public class MainActivity extends Activity {
         input.setHint("مثال: عميل رقم");
         input.setTextColor(Color.WHITE);
         input.setHintTextColor(0xFF64748B);
-        input.setBackground(makeCardDrawable(0xFF0E1722, 10));
+        input.setBackground(makeCardDrawable(0xFF0A1420, 10));
         input.setPadding(dp(12), dp(10), dp(12), dp(10));
 
         AlertDialog dialog = darkDialogBuilder()
@@ -975,8 +1095,8 @@ public class MainActivity extends Activity {
         input.setSingleLine(true);
         input.setTextColor(Color.WHITE);
         input.setHintTextColor(0xFF64748B);
-        input.setBackground(makeCardDrawable(0xFF0E1722, 10));
-        input.setPadding(dp(12), dp(10), dp(12), dp(10));
+        input.setBackground(makeCardDrawable(0xFF0A1420, 12));
+        input.setPadding(dp(12), dp(11), dp(12), dp(11));
         box.addView(input, withBottomMargin(fullWidth(), 10));
 
         Button reviewBtn = createActionButton("طلب مراجعة وتفعيل الاشتراك", 0xFF0F766E, TEAL_START);
@@ -993,7 +1113,7 @@ public class MainActivity extends Activity {
         diagRow.setOrientation(LinearLayout.HORIZONTAL);
         diagRow.setGravity(Gravity.CENTER_VERTICAL);
         diagRow.setPadding(dp(12), dp(10), dp(12), dp(10));
-        diagRow.setBackground(makeCardDrawable(0xFF0E1722, 10));
+        diagRow.setBackground(makeCardDrawable(0xFF0A1420, 12));
 
         TextView diagTv = new TextView(this);
         diagTv.setText(
@@ -1098,18 +1218,22 @@ public class MainActivity extends Activity {
         splashView = new LinearLayout(this);
         ((LinearLayout) splashView).setOrientation(LinearLayout.VERTICAL);
         ((LinearLayout) splashView).setGravity(Gravity.CENTER);
-        splashView.setBackgroundColor(BG_DARK);
+        splashView.setBackground(new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFF0B1926, 0xFF09111A}
+        ));
 
         ImageView logo = new ImageView(this);
         int logoRes = getResources().getIdentifier("hatami_logo", "drawable", getPackageName());
         if (logoRes != 0) {
             logo.setImageResource(logoRes);
-            ((LinearLayout) splashView).addView(logo, new LinearLayout.LayoutParams(dp(110), dp(110)));
+            ((LinearLayout) splashView).addView(logo, new LinearLayout.LayoutParams(dp(112), dp(112)));
         }
 
         TextView sTitle = new TextView(this);
         sTitle.setText("الحطامي للهواتف الذكية");
         sTitle.setTextColor(Color.WHITE);
+        sTitle.setTypeface(Typeface.DEFAULT_BOLD);
         sTitle.setTextSize(24);
         sTitle.setPadding(0, dp(14), 0, 0);
         ((LinearLayout) splashView).addView(sTitle);
@@ -1123,10 +1247,18 @@ public class MainActivity extends Activity {
 
     private void openDrawer() {
         drawerOverlay.setVisibility(View.VISIBLE);
+        drawerOverlay.animate().alpha(1f).setDuration(200).start();
+        drawerPanel.setTranslationX(dp(280));
+        drawerPanel.animate().translationX(0f).setDuration(240).start();
     }
 
     private void closeDrawer() {
-        drawerOverlay.setVisibility(View.GONE);
+        drawerPanel.animate().translationX(dp(280)).setDuration(200).start();
+        drawerOverlay.animate()
+                .alpha(0f)
+                .setDuration(200)
+                .withEndAction(() -> drawerOverlay.setVisibility(View.GONE))
+                .start();
     }
 
     private void openWhatsApp() {
@@ -1171,7 +1303,18 @@ public class MainActivity extends Activity {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         int count = prefs.getInt("count", 0);
         String lastPhone = prefs.getString("last_phone", "لا يوجد");
+        currentLastPhone = (lastPhone == null || lastPhone.trim().isEmpty()) ? "لا يوجد" : lastPhone.trim();
         boolean limitReached = prefs.getBoolean(KEY_LIMIT_REACHED, false) || count >= LicenseManager.FREE_LIMIT;
+
+        if (heroStatusDotTv != null && heroStatusTextTv != null) {
+            if (accessibilityEnabled) {
+                heroStatusDotTv.setTextColor(0xFF34D399);
+                heroStatusTextTv.setText("رصد نشط بالخلفية");
+            } else {
+                heroStatusDotTv.setTextColor(0xFFFBBF24);
+                heroStatusTextTv.setText("الخدمة متوقفة");
+            }
+        }
 
         if (drawerTotalTv != null) {
             drawerTotalTv.setText("إجمالي العملاء: " + count);
@@ -1180,7 +1323,7 @@ public class MainActivity extends Activity {
             statTotalTv.setText(String.valueOf(count));
         }
         if (statLastPhoneTv != null) {
-            statLastPhoneTv.setText(lastPhone == null || lastPhone.trim().isEmpty() ? "لا يوجد" : lastPhone);
+            statLastPhoneTv.setText(currentLastPhone);
         }
         updateSubscriptionCard(count);
 
@@ -1224,24 +1367,31 @@ public class MainActivity extends Activity {
         }
     }
 
-    private LinearLayout makeSectionCard(int color) {
+    private LinearLayout makeSectionCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(14), dp(14), dp(14), dp(14));
-        card.setBackground(makeCardDrawable(color, 16));
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{palette.cardStart, palette.cardEnd}
+        );
+        bg.setCornerRadius(dp(18));
+        bg.setStroke(dp(1), palette.border);
+        card.setBackground(bg);
         return card;
     }
 
-    private TextView makeSectionTitle(String title, int color) {
+    private TextView makeSectionTitle(String title) {
         TextView tv = new TextView(this);
         tv.setText(title);
-        tv.setTextColor(color);
+        tv.setTextColor(palette.textPrimary);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setTextSize(15);
         return tv;
     }
 
     private Switch addSwitchRow(LinearLayout parent, String title, String sub, boolean initial,
-                                int titleColor, int subColor, android.widget.CompoundButton.OnCheckedChangeListener listener) {
+                                android.widget.CompoundButton.OnCheckedChangeListener listener) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1251,11 +1401,11 @@ public class MainActivity extends Activity {
         texts.setOrientation(LinearLayout.VERTICAL);
         TextView t = new TextView(this);
         t.setText(title);
-        t.setTextColor(titleColor);
+        t.setTextColor(palette.textPrimary);
         t.setTextSize(13);
         TextView s = new TextView(this);
         s.setText(sub);
-        s.setTextColor(subColor);
+        s.setTextColor(palette.textMuted);
         s.setTextSize(11);
         texts.addView(t);
         texts.addView(s);
@@ -1270,14 +1420,14 @@ public class MainActivity extends Activity {
         return sw;
     }
 
-    private LinearLayout makeInfoRow(String label, String value, int valueColor, int labelColor) {
+    private LinearLayout makeInfoRow(String label, String value, int valueColor) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, dp(8), 0, 0);
 
         TextView l = new TextView(this);
         l.setText(label);
-        l.setTextColor(labelColor);
+        l.setTextColor(palette.textMuted);
         l.setTextSize(13);
         row.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -1293,13 +1443,14 @@ public class MainActivity extends Activity {
         Button btn = new Button(this);
         btn.setText(text);
         btn.setTextColor(Color.WHITE);
+        btn.setTypeface(Typeface.DEFAULT_BOLD);
         btn.setTextSize(13);
         btn.setPadding(dp(12), dp(11), dp(12), dp(11));
         GradientDrawable gd = new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[]{startColor, endColor}
         );
-        gd.setCornerRadius(dp(10));
+        gd.setCornerRadius(dp(12));
         btn.setBackground(gd);
         return btn;
     }
@@ -1308,6 +1459,14 @@ public class MainActivity extends Activity {
         GradientDrawable gd = new GradientDrawable();
         gd.setColor(color);
         gd.setCornerRadius(dp(radiusDp));
+        return gd;
+    }
+
+    private GradientDrawable makeCircleDrawable(int fillColor, int strokeColor, int strokeDp) {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setShape(GradientDrawable.OVAL);
+        gd.setColor(fillColor);
+        gd.setStroke(dp(strokeDp), strokeColor);
         return gd;
     }
 

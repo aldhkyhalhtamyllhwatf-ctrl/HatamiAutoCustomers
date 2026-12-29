@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,8 +19,10 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -32,6 +35,9 @@ public class MainActivity extends Activity {
     private static final String KEY_LIMIT_REACHED = "limit_reached";
     private static final String KEY_LIMIT_DIALOG_SHOWN = "limit_dialog_shown";
     private static final String DEFAULT_PREFIX = "عميل رقم ";
+
+    // ضع رقم الحطامي للهواتف الذكية بصيغة دولية هنا (مثال: 9677xxxxxxxx)
+    private static final String SUPPORT_PHONE = "";
 
     private static final int BG_DARK = 0xFF0E1722;
     private static final int CARD_DARK = 0xFF162232;
@@ -54,6 +60,18 @@ public class MainActivity extends Activity {
     private EditText prefixInput;
     private Switch serviceSwitch;
     private Button activateMainBtn;
+
+    // عناصر بطاقة الاشتراك المضمّنة
+    private View subscriptionCardView;
+    private TextView tvPlanTitle;
+    private TextView tvPlanSubtitle;
+    private View layoutUsageBox;
+    private TextView tvUsageSummary;
+    private ProgressBar progressFreeQuota;
+    private Button btnDirectActivate;
+    private ImageButton btnSupportCall;
+    private ImageButton btnSupportWhatsApp;
+    private TextView tvSupportPhone;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -184,6 +202,9 @@ public class MainActivity extends Activity {
 
         content.addView(statsCard, withBottomMargin(fullWidth(), 14));
 
+        // تضمين بطاقة الاشتراك مباشرة تحت الإحصائيات
+        attachSubscriptionCard(content);
+
         LinearLayout prefixCard = new LinearLayout(this);
         prefixCard.setOrientation(LinearLayout.VERTICAL);
         prefixCard.setPadding(dp(16), dp(14), dp(16), dp(14));
@@ -276,6 +297,91 @@ public class MainActivity extends Activity {
 
         scroll.addView(content);
         mainScreen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+    }
+
+    private void attachSubscriptionCard(LinearLayout content) {
+        int layoutRes = getResources().getIdentifier("card_subscription_status", "layout", getPackageName());
+        if (layoutRes == 0) return;
+
+        subscriptionCardView = getLayoutInflater().inflate(layoutRes, content, false);
+        subscriptionCardView.setBackground(makeCardDrawable(0xFF122126, 16));
+
+        tvPlanTitle = subscriptionCardView.findViewById(R.id.tvPlanTitle);
+        tvPlanSubtitle = subscriptionCardView.findViewById(R.id.tvPlanSubtitle);
+        layoutUsageBox = subscriptionCardView.findViewById(R.id.layoutUsageBox);
+        tvUsageSummary = subscriptionCardView.findViewById(R.id.tvUsageSummary);
+        progressFreeQuota = subscriptionCardView.findViewById(R.id.progressFreeQuota);
+        btnDirectActivate = subscriptionCardView.findViewById(R.id.btnDirectActivate);
+        btnSupportCall = subscriptionCardView.findViewById(R.id.btnSupportCall);
+        btnSupportWhatsApp = subscriptionCardView.findViewById(R.id.btnSupportWhatsApp);
+        tvSupportPhone = subscriptionCardView.findViewById(R.id.tvSupportPhone);
+
+        if (btnDirectActivate != null) {
+            btnDirectActivate.setOnClickListener(v -> showActivationDialog());
+        }
+
+        if (tvSupportPhone != null && !SUPPORT_PHONE.isEmpty()) {
+            tvSupportPhone.setText(SUPPORT_PHONE);
+        }
+
+        if (btnSupportCall != null) {
+            btnSupportCall.setOnClickListener(v -> {
+                if (SUPPORT_PHONE.isEmpty()) {
+                    Toast.makeText(this, "أضف رقم دعم الحطامي في SUPPORT_PHONE", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + SUPPORT_PHONE)));
+            });
+        }
+
+        if (btnSupportWhatsApp != null) {
+            btnSupportWhatsApp.setOnClickListener(v -> {
+                if (SUPPORT_PHONE.isEmpty()) {
+                    Toast.makeText(this, "أضف رقم دعم الحطامي في SUPPORT_PHONE", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String digits = SUPPORT_PHONE.replaceAll("[^0-9]", "");
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + digits)));
+            });
+        }
+
+        content.addView(subscriptionCardView, withBottomMargin(fullWidth(), 14));
+    }
+
+    private void updateSubscriptionCard(int count) {
+        if (subscriptionCardView == null) return;
+
+        int maxFree = LicenseManager.FREE_LIMIT;
+        int clamped = Math.max(0, Math.min(count, maxFree));
+        int remaining = Math.max(0, maxFree - clamped);
+        boolean canSaveMore = LicenseManager.canSaveMore(this, count);
+        String savedCode = LicenseManager.getSavedCode(this);
+        boolean hasCode = savedCode != null && !savedCode.trim().isEmpty();
+
+        if (progressFreeQuota != null) {
+            progressFreeQuota.setMax(maxFree);
+            progressFreeQuota.setProgress(clamped);
+        }
+        if (tvUsageSummary != null) {
+            tvUsageSummary.setText(clamped + " / " + maxFree + " (متبقي " + remaining + ")");
+        }
+
+        if (canSaveMore && hasCode) {
+            if (tvPlanTitle != null) tvPlanTitle.setText("اشتراك مفعّل");
+            if (tvPlanSubtitle != null) tvPlanSubtitle.setText("الحفظ التلقائي مفتوح حسب صلاحية الكود المفعّل");
+            if (layoutUsageBox != null) layoutUsageBox.setVisibility(View.GONE);
+            if (btnDirectActivate != null) btnDirectActivate.setText("إدارة / تجديد كود الاشتراك");
+        } else if (canSaveMore) {
+            if (tvPlanTitle != null) tvPlanTitle.setText("حساب مجاني محدود (غير مشترك)");
+            if (tvPlanSubtitle != null) tvPlanSubtitle.setText("الحد الأقصى المجاني " + maxFree + " جهة اتصال (باقات التفعيل: شهر أو 4 أشهر أو 12 شهراً)");
+            if (layoutUsageBox != null) layoutUsageBox.setVisibility(View.VISIBLE);
+            if (btnDirectActivate != null) btnDirectActivate.setText("مباشرة التفعيل والاشتراك");
+        } else {
+            if (tvPlanTitle != null) tvPlanTitle.setText("انتهى الحد المجاني");
+            if (tvPlanSubtitle != null) tvPlanSubtitle.setText("أدخل كود التفعيل لمتابعة حفظ العملاء (شهر / 4 أشهر / 12 شهراً)");
+            if (layoutUsageBox != null) layoutUsageBox.setVisibility(View.VISIBLE);
+            if (btnDirectActivate != null) btnDirectActivate.setText("تفعيل الاشتراك الآن");
+        }
     }
 
     private void buildDrawerOverlay() {
@@ -383,7 +489,7 @@ public class MainActivity extends Activity {
         boolean limitReached = prefs.getBoolean(KEY_LIMIT_REACHED, false) || count >= LicenseManager.FREE_LIMIT;
         boolean alreadyShown = prefs.getBoolean(KEY_LIMIT_DIALOG_SHOWN, false);
 
-        if (limitReached && !alreadyShown) {
+        if (limitReached && !alreadyShown && !LicenseManager.canSaveMore(this, count)) {
             prefs.edit().putBoolean(KEY_LIMIT_DIALOG_SHOWN, true).apply();
             new AlertDialog.Builder(this)
                     .setTitle("انتهى الحد المجاني")
@@ -434,143 +540,3 @@ public class MainActivity extends Activity {
             + cleanPrefix + " 1 ثم " + cleanPrefix + " 2 وهكذا دون تكرار."
         );
     }
-
-    private void openDrawer() {
-        drawerOverlay.setVisibility(View.VISIBLE);
-    }
-
-    private void closeDrawer() {
-        drawerOverlay.setVisibility(View.GONE);
-    }
-
-    private void openWhatsApp() {
-        Intent i = getPackageManager().getLaunchIntentForPackage("com.whatsapp");
-        if (i == null) i = getPackageManager().getLaunchIntentForPackage("com.whatsapp.w4b");
-        if (i != null) {
-            startActivity(i);
-        } else {
-            Toast.makeText(this, "واتساب غير مثبت على الجهاز", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void requestContacts() {
-        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED ||
-            checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(
-                new String[]{Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS},
-                CONTACTS_PERMISSION
-            );
-        } else {
-            refreshStatus();
-        }
-    }
-
-    private void refreshStatus() {
-        boolean contactsGranted =
-            checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED &&
-            checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED;
-
-        boolean accessibilityEnabled = isAccessibilityServiceEnabled();
-
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        int count = prefs.getInt("count", 0);
-        boolean limitReached = prefs.getBoolean(KEY_LIMIT_REACHED, false) || count >= LicenseManager.FREE_LIMIT;
-        String lastPhone = prefs.getString("last_phone", "");
-        String prefix = prefs.getString(KEY_PREFIX, DEFAULT_PREFIX);
-
-        if (prefixInput != null && prefixInput.getText().toString().isEmpty()) {
-            prefixInput.setText(prefix.trim());
-        }
-        if (infoBodyTv != null) {
-            updateInfoText(prefix);
-        }
-
-        totalCustomersTv.setText(String.valueOf(count));
-        drawerTotalTv.setText("إجمالي العملاء المحفوظين: " + count);
-        lastCustomerTv.setText(
-            lastPhone == null || lastPhone.isEmpty()
-                ? "آخر عميل محفوظ: لا يوجد بعد"
-                : "آخر عميل محفوظ: " + lastPhone
-        );
-
-        serviceSwitch.setChecked(accessibilityEnabled);
-        connectionStatusTv.setText(accessibilityEnabled ? "الخدمة مفعّلة في النظام" : "الخدمة غير مفعّلة");
-
-        if (limitReached && !LicenseManager.canSaveMore(this, count)) {
-            warningBannerTv.setText("انتهى الحد المجاني (" + LicenseManager.FREE_LIMIT + " عميل). اضغط هنا أو على «تفعيل الاشتراك» لإدخال الكود.");
-            warningBannerTv.setBackground(makeCardDrawable(0xFF5C1D24, 12));
-        } else if (!contactsGranted && !accessibilityEnabled) {
-            warningBannerTv.setText("تنبيه: يلزم تفعيل صلاحية جهات الاتصال وخدمة إمكانية الوصول لبدء الحفظ التلقائي.");
-            warningBannerTv.setBackground(makeCardDrawable(0xFF3B1D24, 12));
-        } else if (!contactsGranted) {
-            warningBannerTv.setText("تنبيه: صلاحية جهات الاتصال تحتاج إلى تفعيل.");
-            warningBannerTv.setBackground(makeCardDrawable(0xFF3B2F1D, 12));
-        } else if (!accessibilityEnabled) {
-            warningBannerTv.setText("تنبيه: فعّل خدمة إمكانية الوصول من إعدادات أندرويد.");
-            warningBannerTv.setBackground(makeCardDrawable(0xFF3B2F1D, 12));
-        } else {
-            warningBannerTv.setText("جاهز: خدمة حفظ العملاء نشطة وتعمل في الخلفية.");
-            warningBannerTv.setBackground(makeCardDrawable(0xFF143326, 12));
-        }
-    }
-
-    private boolean isAccessibilityServiceEnabled() {
-        String enabled = Settings.Secure.getString(
-            getContentResolver(),
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        );
-        if (enabled == null || enabled.isEmpty()) return false;
-        return enabled.toLowerCase().contains(getPackageName().toLowerCase());
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
-        super.onRequestPermissionsResult(requestCode, permissions, results);
-        refreshStatus();
-    }
-
-    private Button createActionButton(String text, int startColor, int endColor) {
-        Button btn = new Button(this);
-        btn.setText(text);
-        btn.setTextColor(Color.WHITE);
-        btn.setTextSize(14);
-        btn.setPadding(dp(16), dp(13), dp(16), dp(13));
-        GradientDrawable gd = new GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            new int[]{startColor, endColor}
-        );
-        gd.setCornerRadius(dp(12));
-        btn.setBackground(gd);
-        return btn;
-    }
-
-    private GradientDrawable makeCardDrawable(int color, int radiusDp) {
-        GradientDrawable gd = new GradientDrawable();
-        gd.setColor(color);
-        gd.setCornerRadius(dp(radiusDp));
-        return gd;
-    }
-
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
-    }
-
-    private LinearLayout.LayoutParams fullWidth() {
-        return new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-    }
-
-    private FrameLayout.LayoutParams fullMatch() {
-        return new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        );
-    }
-
-    private LinearLayout.LayoutParams withBottomMargin(LinearLayout.LayoutParams params, int bottomDp) {
-        params.bottomMargin = dp(bottomDp);
-        return params;
-    }
-}

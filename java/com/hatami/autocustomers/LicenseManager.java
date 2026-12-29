@@ -15,7 +15,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 public class LicenseManager {
-    public static final String ENDPOINT = "https://script.googleusercontent.com/macros/echo?user_content_key=AYwcFur_xrVgK_YV7lWbwANbdKU3d0V5oZL-4CnB4-VyeyaPwjuctUaiuSQleUe3N7HbtndF41j9XfZQlHXP90RiXOzEkVqYfn6ojuYmToBZNfD2Ms4k9Ls_4Qs1kGLli4kxDSuBscrumFC8Q86f25B9jVHC9IlopIeSyXVOivoGoCJ2iAi2acwDXUTLXePBbSCC-LIgBHb-2mwnCvsVQDwibDSOPnfuZ9D4DPc4vBqSjpB3xKzCK1VLMiMXTBXcn76n0R2H-vkLDPPR8NUu0zjKYdEjcH1aUQ&lib=M9YuUHCIaw9xp0F5LheTJsd03uWUed9k0";
+    public static final String ENDPOINT = "https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec";
     private static final String PREFS = "hatami_license_prefs";
 
     public interface Callback {

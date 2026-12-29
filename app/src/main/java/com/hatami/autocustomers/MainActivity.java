@@ -282,11 +282,36 @@ public class MainActivity extends Activity {
         gmailInput.setBackground(makeCardDrawable(dark ? 0xFF0E1722 : 0xFFE2E8F0, 10));
         gmailCard.addView(gmailInput, withBottomMargin(fullWidth(), 10));
 
-        autoSyncSwitch = addSwitchRow(gmailCard, "المزامنة والتصدير التلقائي", "حفظ التفضيل محلياً وإتاحة تصدير التقرير", prefs.getBoolean(KEY_AUTO_SYNC, false), textPrimary, textMuted, checked ->
-                prefs.edit().putBoolean(KEY_AUTO_SYNC, checked).apply());
+             autoSyncSwitch = addSwitchRow(
+             gmailCard,
+             "المزامنة والتصدير التلقائي",
+             "حفظ التفضيل محلياً وإتاحة تصدير التقرير",
+             prefs.getBoolean(KEY_AUTO_SYNC, false),
+             textPrimary,
+             textMuted,
+             new android.widget.CompoundButton.OnCheckedChangeListener() {
+                 @Override
+                 public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean checked) {
+                     prefs.edit().putBoolean(KEY_AUTO_SYNC, checked).apply();
+                 }
+             }
+     );
 
-        autoExportSwitch = addSwitchRow(gmailCard, "التصدير التلقائي لقاعدة البيانات (CSV)", "تجهيز ملف تقرير للعملاء عند الطلب", prefs.getBoolean(KEY_AUTO_EXPORT, false), textPrimary, textMuted, checked ->
-                prefs.edit().putBoolean(KEY_AUTO_EXPORT, checked).apply());
+     autoExportSwitch = addSwitchRow(
+             gmailCard,
+             "التصدير التلقائي لقاعدة البيانات (CSV)",
+             "تجهيز ملف تقرير للعملاء عند الطلب",
+             prefs.getBoolean(KEY_AUTO_EXPORT, false),
+             textPrimary,
+             textMuted,
+             new android.widget.CompoundButton.OnCheckedChangeListener() {
+                 @Override
+                 public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean checked) {
+                     prefs.edit().putBoolean(KEY_AUTO_EXPORT, checked).apply();
+                 }
+             }
+     );
+
 
         LinearLayout actionsRow = new LinearLayout(this);
         actionsRow.setOrientation(LinearLayout.HORIZONTAL);

@@ -35,4 +35,62 @@ public class LicenseManager {
     public static String getSavedCode(Context ctx) {
         SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         return sp.getString("code", "");
-    
+    }
+
+    public static String getSavedExpiresAt(Context ctx) {
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return sp.getString("expires_at", "");
+    }
+
+    public static void activateCode(final Context ctx, final String code, final Callback cb) {
+        new Thread(() -> {
+            try {
+                String deviceId = getDeviceId(ctx);
+                JSONObject payload = new JSONObject();
+                payload.put("action", "activate");
+                payload.put("code", code.trim());
+                payload.put("device_id", deviceId);
+
+                URL url = new URL(ENDPOINT);
+                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                conn.setInstanceFollowRedirects(true);
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(15000);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+                }
+
+                int status = conn.getResponseCode();
+                InputStream is = (status >= 200 && status < 300) ? conn.getInputStream() : conn.getErrorStream();
+                StringBuilder sb = new StringBuilder();
+                if (is != null) {
+                    try (BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = br.readLine()) != null) sb.append(line);
+                    }
+                }
+                conn.disconnect();
+
+                JSONObject res = new JSONObject(sb.toString());
+                boolean ok = res.optBoolean("ok", false);
+                String msg = res.optString("message", ok ? "تم التفعيل بنجاح" : "كود غير صالح");
+                String expiresAt = res.optString("expires_at", "");
+
+                SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                sp.edit()
+                        .putBoolean("active", ok)
+                        .putString("code", code.trim())
+                        .putString("expires_at", expiresAt)
+                        .apply();
+
+                cb.onResult(ok, msg, expiresAt);
+            } catch (Exception e) {
+                cb.onResult(false, "تعذر الاتصال بالسيرفر: " + e.getMessage(), "");
+            }
+        }).start();
+    }
+}

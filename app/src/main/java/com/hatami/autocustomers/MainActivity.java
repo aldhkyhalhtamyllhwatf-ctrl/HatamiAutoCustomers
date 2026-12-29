@@ -74,6 +74,8 @@ public class MainActivity extends Activity {
     private LinearLayout drawerPanel;
 
     private TextView drawerTotalTv;
+    private TextView statTotalTv;
+    private TextView statLastPhoneTv;
     private TextView connectionStatusTv;
     private TextView warningBannerTv;
     private EditText gmailInput;
@@ -156,7 +158,7 @@ public class MainActivity extends Activity {
         mainScreen.setOrientation(LinearLayout.VERTICAL);
         mainScreen.setBackgroundColor(bgColor);
 
-        // شريط علوي مشابه للصورة المرجعية
+        // شريط علوي
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -200,6 +202,49 @@ public class MainActivity extends Activity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(14), dp(14), dp(14), dp(24));
 
+        // بطاقتا إحصاء سريعة (إجمالي العملاء + آخر عميل مضاف)
+        LinearLayout statsRow = new LinearLayout(this);
+        statsRow.setOrientation(LinearLayout.HORIZONTAL);
+
+        LinearLayout totalCard = makeSectionCard(cardColor);
+        TextView totalLbl = new TextView(this);
+        totalLbl.setText("إجمالي العملاء");
+        totalLbl.setTextColor(textMuted);
+        totalLbl.setTextSize(12);
+        totalCard.addView(totalLbl);
+
+        statTotalTv = new TextView(this);
+        statTotalTv.setText("0");
+        statTotalTv.setTextColor(0xFF34D399);
+        statTotalTv.setTextSize(20);
+        statTotalTv.setPadding(0, dp(4), 0, 0);
+        totalCard.addView(statTotalTv);
+
+        LinearLayout.LayoutParams statLeft = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        statLeft.setMarginEnd(dp(6));
+        statsRow.addView(totalCard, statLeft);
+
+        LinearLayout lastCard = makeSectionCard(cardColor);
+        TextView lastLbl = new TextView(this);
+        lastLbl.setText("آخر عميل مضاف");
+        lastLbl.setTextColor(textMuted);
+        lastLbl.setTextSize(12);
+        lastCard.addView(lastLbl);
+
+        statLastPhoneTv = new TextView(this);
+        statLastPhoneTv.setText("لا يوجد");
+        statLastPhoneTv.setTextColor(textPrimary);
+        statLastPhoneTv.setTextSize(14);
+        statLastPhoneTv.setSingleLine(true);
+        statLastPhoneTv.setPadding(0, dp(6), 0, 0);
+        lastCard.addView(statLastPhoneTv);
+
+        LinearLayout.LayoutParams statRight = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        statRight.setMarginStart(dp(6));
+        statsRow.addView(lastCard, statRight);
+
+        content.addView(statsRow, withBottomMargin(fullWidth(), 12));
+
         // بطاقة الاشتراك المضمّنة
         attachSubscriptionCard(content);
 
@@ -222,7 +267,9 @@ public class MainActivity extends Activity {
             refreshStatus();
             Toast.makeText(this, "تم تحديث الحالة", Toast.LENGTH_SHORT).show();
         });
-        statusRow.addView(refreshBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        LinearLayout.LayoutParams refreshLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        refreshLp.setMarginStart(dp(8));
+        statusRow.addView(refreshBtn, refreshLp);
         statusCard.addView(statusRow);
 
         warningBannerTv = new TextView(this);
@@ -260,7 +307,7 @@ public class MainActivity extends Activity {
         themeCard.addView(darkRow);
         content.addView(themeCard, withBottomMargin(fullWidth(), 12));
 
-        // مزامنة حساب Gmail / Google (محلي + تصدير CSV حقيقي)
+        // مزامنة حساب Gmail / Google
         LinearLayout gmailCard = makeSectionCard(cardColor);
         gmailCard.addView(makeSectionTitle("مزامنة حساب Gmail / Google", textPrimary));
 
@@ -289,12 +336,7 @@ public class MainActivity extends Activity {
                 prefs.getBoolean(KEY_AUTO_SYNC, false),
                 textPrimary,
                 textMuted,
-                new android.widget.CompoundButton.OnCheckedChangeListener() {
-                    @Override
-                    public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean checked) {
-                        prefs.edit().putBoolean(KEY_AUTO_SYNC, checked).apply();
-                    }
-                }
+                (buttonView, checked) -> prefs.edit().putBoolean(KEY_AUTO_SYNC, checked).apply()
         );
 
         autoExportSwitch = addSwitchRow(
@@ -304,12 +346,7 @@ public class MainActivity extends Activity {
                 prefs.getBoolean(KEY_AUTO_EXPORT, false),
                 textPrimary,
                 textMuted,
-                new android.widget.CompoundButton.OnCheckedChangeListener() {
-                    @Override
-                    public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean checked) {
-                        prefs.edit().putBoolean(KEY_AUTO_EXPORT, checked).apply();
-                    }
-                }
+                (buttonView, checked) -> prefs.edit().putBoolean(KEY_AUTO_EXPORT, checked).apply()
         );
 
         LinearLayout actionsRow = new LinearLayout(this);
@@ -346,7 +383,7 @@ public class MainActivity extends Activity {
         devCard.addView(devBody);
 
         Button contactDevBtn = createActionButton("تواصل مع الدعم (واتساب)", 0xFF14532D, 0xFF166534);
-        contactDevBtn.setOnClickListener(v -> openSupportWhatsApp());
+        contactDevBtn.setOnClickListener(v -> openSupportWhatsApp("مرحباً، أحتاج مساعدة بخصوص تطبيق الحطامي للهواتف الذكية."));
         devCard.addView(contactDevBtn, fullWidth());
         content.addView(devCard, withBottomMargin(fullWidth(), 12));
 
@@ -390,7 +427,8 @@ public class MainActivity extends Activity {
                     startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + SUPPORT_PHONE))));
         }
         if (btnSupportWhatsApp != null) {
-            btnSupportWhatsApp.setOnClickListener(v -> openSupportWhatsApp());
+            btnSupportWhatsApp.setOnClickListener(v ->
+                    openSupportWhatsApp("مرحباً، أرغب في الحصول على كود اشتراك لتطبيق الحطامي للهواتف الذكية."));
         }
 
         content.addView(subscriptionCardView, withBottomMargin(fullWidth(), 12));
@@ -451,7 +489,6 @@ public class MainActivity extends Activity {
         drawerPanel.setBackgroundColor(BG_DARK);
         drawerPanel.setOnClickListener(v -> {});
 
-        // رأس القائمة الجانبية بتدرّج فيروزي/أخضر
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -519,7 +556,6 @@ public class MainActivity extends Activity {
         navScroll.addView(navList);
         drawerPanel.addView(navScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        // تذييل القائمة
         LinearLayout footer = new LinearLayout(this);
         footer.setOrientation(LinearLayout.VERTICAL);
         footer.setGravity(Gravity.CENTER);
@@ -662,7 +698,7 @@ public class MainActivity extends Activity {
 
         List<CustomerRecord> records = queryCustomerContacts();
         StringBuilder csv = new StringBuilder();
-        csv.append("\uFEFF"); // UTF-8 BOM لفتح العربية بشكل صحيح في Excel
+        csv.append("\uFEFF");
         csv.append("الرقم التسلسلي,الاسم,رقم الهاتف\n");
         for (int i = 0; i < records.size(); i++) {
             CustomerRecord r = records.get(i);
@@ -768,42 +804,83 @@ public class MainActivity extends Activity {
     }
 
     private void showActivationDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("تفعيل الاشتراك");
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(12), dp(16), dp(8));
 
         final EditText input = new EditText(this);
-        input.setHint("أدخل كود التفعيل");
+        input.setHint("أدخل كود الاشتراك (مثال: HAT-102)");
+        input.setSingleLine(true);
         String savedCode = LicenseManager.getSavedCode(this);
         if (savedCode != null && !savedCode.isEmpty()) {
             input.setText(savedCode);
         }
-        builder.setView(input);
+        box.addView(input, withBottomMargin(fullWidth(), 10));
 
-        builder.setPositiveButton("تفعيل", (dialog, which) -> {
-            String code = input.getText().toString().trim();
-            if (code.isEmpty()) {
-                Toast.makeText(this, "يرجى إدخال كود التفعيل", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            Toast.makeText(this, "جاري التحقق...", Toast.LENGTH_SHORT).show();
-            LicenseManager.activateCode(this, code, (ok, message, expiresAt) -> runOnUiThread(() -> {
-                if (ok) {
-                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                            .putBoolean(KEY_LIMIT_REACHED, false)
-                            .putBoolean(KEY_LIMIT_DIALOG_SHOWN, false)
-                            .apply();
-                }
-                refreshStatus();
-                String info = message + (expiresAt != null && !expiresAt.isEmpty() ? "\nينتهي: " + expiresAt : "");
-                new AlertDialog.Builder(MainActivity.this)
-                        .setTitle(ok ? "تم التفعيل" : "تنبيه")
-                        .setMessage(info)
-                        .setPositiveButton("حسناً", null)
-                        .show();
-            }));
+        Button reviewBtn = createActionButton("طلب مراجعة وتفعيل الاشتراك", 0xFF0F766E, TEAL_START);
+        box.addView(reviewBtn, withBottomMargin(fullWidth(), 12));
+
+        String androidId = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
+        if (androidId == null || androidId.trim().isEmpty()) androidId = "غير متوفر";
+        String deviceInfo = Build.MANUFACTURER + " " + Build.MODEL;
+
+        TextView diagTv = new TextView(this);
+        diagTv.setText(
+                "بيانات التعريف ومنع التكرار:\n" +
+                "• معرّف الجهاز: " + androidId + "\n" +
+                "• الجهاز: " + deviceInfo + "\n" +
+                "• الكود الحالي: " + (savedCode != null && !savedCode.isEmpty() ? savedCode : "غير مسجّل")
+        );
+        diagTv.setTextSize(12);
+        diagTv.setTextColor(0xFF94A3B8);
+        box.addView(diagTv, fullWidth());
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("تفعيل اشتراك التطبيق")
+                .setView(box)
+                .setPositiveButton("تفعيل والدخول للتطبيق", null)
+                .setNegativeButton("إغلاق", null)
+                .create();
+
+        final String finalDeviceId = androidId;
+        reviewBtn.setOnClickListener(v -> {
+            String enteredCode = input.getText().toString().trim();
+            String msg = "مرحباً، أطلب مراجعة وتفعيل اشتراك تطبيق الحطامي للهواتف الذكية." +
+                    (enteredCode.isEmpty() ? "" : "\nالكود: " + enteredCode) +
+                    "\nمعرّف الجهاز: " + finalDeviceId +
+                    "\nالجهاز: " + deviceInfo;
+            openSupportWhatsApp(msg);
         });
-        builder.setNegativeButton("إلغاء", null);
-        builder.show();
+
+        dialog.setOnShowListener(d -> {
+            Button pos = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            pos.setOnClickListener(v -> {
+                String code = input.getText().toString().trim();
+                if (code.isEmpty()) {
+                    Toast.makeText(this, "يرجى إدخال كود التفعيل", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                Toast.makeText(this, "جاري التحقق...", Toast.LENGTH_SHORT).show();
+                LicenseManager.activateCode(this, code, (ok, message, expiresAt) -> runOnUiThread(() -> {
+                    if (ok) {
+                        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                                .putBoolean(KEY_LIMIT_REACHED, false)
+                                .putBoolean(KEY_LIMIT_DIALOG_SHOWN, false)
+                                .apply();
+                        dialog.dismiss();
+                    }
+                    refreshStatus();
+                    String info = message + (expiresAt != null && !expiresAt.isEmpty() ? "\nينتهي: " + expiresAt : "");
+                    new AlertDialog.Builder(MainActivity.this)
+                            .setTitle(ok ? "تم التفعيل" : "تنبيه")
+                            .setMessage(info)
+                            .setPositiveButton("حسناً", null)
+                            .show();
+                }));
+            });
+        });
+
+        dialog.show();
     }
 
     private void maybeShowLimitDialog() {
@@ -869,9 +946,10 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void openSupportWhatsApp() {
+    private void openSupportWhatsApp(String text) {
         String digits = SUPPORT_PHONE.replaceAll("[^0-9]", "");
-        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + digits)));
+        String url = "https://wa.me/" + digits + "?text=" + Uri.encode(text);
+        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
     }
 
     private boolean hasContactsPermission() {
@@ -899,10 +977,17 @@ public class MainActivity extends Activity {
 
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         int count = prefs.getInt("count", 0);
+        String lastPhone = prefs.getString("last_phone", "لا يوجد");
         boolean limitReached = prefs.getBoolean(KEY_LIMIT_REACHED, false) || count >= LicenseManager.FREE_LIMIT;
 
         if (drawerTotalTv != null) {
             drawerTotalTv.setText("إجمالي العملاء: " + count);
+        }
+        if (statTotalTv != null) {
+            statTotalTv.setText(String.valueOf(count));
+        }
+        if (statLastPhoneTv != null) {
+            statLastPhoneTv.setText(lastPhone == null || lastPhone.trim().isEmpty() ? "لا يوجد" : lastPhone);
         }
         updateSubscriptionCard(count);
 

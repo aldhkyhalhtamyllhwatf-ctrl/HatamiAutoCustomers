@@ -1,39 +1,158 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/cardSubscription"
     android:layout_width="match_parent"
-    android:layout_height="196dp"
-    android:background="@drawable/bg_drawer_gradient"
-    android:gravity="bottom|start"
+    android:layout_height="wrap_content"
+    android:background="#122126"
     android:layoutDirection="rtl"
     android:orientation="vertical"
-    android:padding="18dp">
+    android:padding="16dp">
 
-    <ImageView
-        android:id="@+id/ivDrawerLogo"
-        android:layout_width="64dp"
-        android:layout_height="64dp"
-        android:layout_marginBottom="12dp"
-        android:background="#FFFFFF"
-        android:contentDescription="شعار الحطامي للهواتف الذكية"
-        android:padding="8dp"
-        android:scaleType="centerInside"
-        android:src="@android:drawable/sym_def_app_icon" />
-
-    <TextView
-        android:id="@+id/tvDrawerTitle"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="الحطامي للهواتف الذكية"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvPlanTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="حساب مجاني محدود (غير مشترك)"
+                android:textColor="#F0F6FC"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvPlanSubtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="الحد الأقصى المجاني 100 جهة اتصال فقط (باقات التفعيل: شهر أو 4 أشهر أو 12 شهراً)"
+                android:textColor="#9FB3C8"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/ivPlanIcon"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_marginStart="10dp"
+            android:contentDescription="حالة الاشتراك"
+            android:src="@android:drawable/ic_lock_idle_alarm" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/layoutUsageBox"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="الاستهلاك الفعلي المجاني:"
+                android:textColor="#9FB3C8"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tvUsageSummary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0 / 100 (متبقي 100)"
+                android:textColor="#34D399"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/progressFreeQuota"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="10dp"
+            android:layout_marginTop="8dp"
+            android:max="100"
+            android:progress="0" />
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/btnDirectActivate"
+        android:layout_width="match_parent"
+        android:layout_height="50dp"
+        android:layout_marginTop="16dp"
+        android:backgroundTint="#10B981"
+        android:text="مباشرة التفعيل والاشتراك"
         android:textColor="#FFFFFF"
-        android:textSize="17sp"
+        android:textSize="15sp"
         android:textStyle="bold" />
 
-    <TextView
-        android:id="@+id/tvDrawerSubtitle"
-        android:layout_width="wrap_content"
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="14dp"
+        android:background="#1E3E3B" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:text="بناء وإدارة قاعدة العملاء تلقائياً"
-        android:textColor="#E6FFF2"
-        android:textSize="12sp" />
+        android:layout_marginTop="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageButton
+            android:id="@+id/btnSupportCall"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="اتصال بالدعم"
+            android:src="@android:drawable/sym_action_call" />
+
+        <ImageButton
+            android:id="@+id/btnSupportWhatsApp"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:layout_marginStart="6dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="واتساب الدعم"
+            android:src="@android:drawable/sym_action_chat" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="end"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="للحصول على كود اشتراك أو الاستفسار:"
+                android:textColor="#9FB3C8"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tvSupportPhone"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="أضف رقم الحطامي هنا"
+                android:textColor="#34D399"
+                android:textDirection="ltr"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
 </LinearLayout>

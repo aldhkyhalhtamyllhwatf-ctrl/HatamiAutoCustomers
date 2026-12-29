@@ -36,8 +36,7 @@ public class MainActivity extends Activity {
     private static final String KEY_LIMIT_DIALOG_SHOWN = "limit_dialog_shown";
     private static final String DEFAULT_PREFIX = "عميل رقم ";
 
-    // ضع رقم الحطامي للهواتف الذكية بصيغة دولية هنا (مثال: 9677xxxxxxxx)
-    private static final String SUPPORT_PHONE = "";
+    private static final String SUPPORT_PHONE = "967782136866";
 
     private static final int BG_DARK = 0xFF0E1722;
     private static final int CARD_DARK = 0xFF162232;
@@ -61,7 +60,6 @@ public class MainActivity extends Activity {
     private Switch serviceSwitch;
     private Button activateMainBtn;
 
-    // عناصر بطاقة الاشتراك المضمّنة
     private View subscriptionCardView;
     private TextView tvPlanTitle;
     private TextView tvPlanSubtitle;
@@ -202,7 +200,6 @@ public class MainActivity extends Activity {
 
         content.addView(statsCard, withBottomMargin(fullWidth(), 14));
 
-        // تضمين بطاقة الاشتراك مباشرة تحت الإحصائيات
         attachSubscriptionCard(content);
 
         LinearLayout prefixCard = new LinearLayout(this);
@@ -262,6 +259,7 @@ public class MainActivity extends Activity {
 
         activateMainBtn = createActionButton("تفعيل الاشتراك", 0xFFB45309, 0xFFD97706);
         activateMainBtn.setOnClickListener(v -> showActivationDialog());
+        activateMainBtn.setVisibility(View.GONE);
         content.addView(activateMainBtn, withBottomMargin(fullWidth(), 10));
 
         Button permBtn = createActionButton("السماح بالوصول لجهات الاتصال", TEAL_START, TEAL_END);
@@ -363,7 +361,7 @@ public class MainActivity extends Activity {
             progressFreeQuota.setProgress(clamped);
         }
         if (tvUsageSummary != null) {
-            tvUsageSummary.setText(clamped + " / " + maxFree + " (متبقي " + remaining + ")");
+            tvUsageSummary.setText("\n" + clamped + " / " + maxFree + " (متبقي " + remaining + ")");
         }
 
         if (canSaveMore && hasCode) {

@@ -3,6 +3,8 @@ package com.hatami.autocustomers;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -76,6 +78,7 @@ public class MainActivity extends Activity {
     private TextView drawerTotalTv;
     private TextView statTotalTv;
     private TextView statLastPhoneTv;
+    private TextView planBadgeTv;
     private TextView connectionStatusTv;
     private TextView warningBannerTv;
     private EditText gmailInput;
@@ -194,9 +197,9 @@ public class MainActivity extends Activity {
         topBar.addView(keyBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
 
         TextView screenTitle = new TextView(this);
-        screenTitle.setText("الإعدادات");
+        screenTitle.setText("الحطامي للهواتف الذكية");
         screenTitle.setTextColor(textPrimary);
-        screenTitle.setTextSize(18);
+        screenTitle.setTextSize(17);
         screenTitle.setGravity(Gravity.CENTER);
         topBar.addView(screenTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -230,7 +233,7 @@ public class MainActivity extends Activity {
         statTotalTv = new TextView(this);
         statTotalTv.setText("0");
         statTotalTv.setTextColor(0xFF34D399);
-        statTotalTv.setTextSize(20);
+        statTotalTv.setTextSize(22);
         statTotalTv.setPadding(0, dp(4), 0, 0);
         totalCard.addView(statTotalTv);
 
@@ -249,7 +252,7 @@ public class MainActivity extends Activity {
         statLastPhoneTv.setText("لا يوجد");
         statLastPhoneTv.setTextColor(textPrimary);
         statLastPhoneTv.setTextSize(14);
-        statLastPhoneTv.setSingleLine(true);
+        statLastPhoneTv.setMaxLines(2);
         statLastPhoneTv.setPadding(0, dp(6), 0, 0);
         lastCard.addView(statLastPhoneTv);
 
@@ -257,7 +260,44 @@ public class MainActivity extends Activity {
         statRight.setMarginStart(dp(6));
         statsRow.addView(lastCard, statRight);
 
-        content.addView(statsRow, withBottomMargin(fullWidth(), 12));
+        content.addView(statsRow, withBottomMargin(fullWidth(), 10));
+
+        // شريط إجراءات سريعة
+        LinearLayout quickRow = new LinearLayout(this);
+        quickRow.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button qCustomers = createActionButton("العملاء", 0xFF1E3A5F, 0xFF1D4ED8);
+        qCustomers.setOnClickListener(v -> showSavedCustomersDialog());
+        LinearLayout.LayoutParams q1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        q1.setMarginEnd(dp(5));
+        quickRow.addView(qCustomers, q1);
+
+        Button qExport = createActionButton("تصدير CSV", ACCENT_GREEN, 0xFF15803D);
+        qExport.setOnClickListener(v -> exportCustomersCsv());
+        LinearLayout.LayoutParams q2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        q2.setMarginStart(dp(3));
+        q2.setMarginEnd(dp(3));
+        quickRow.addView(qExport, q2);
+
+        Button qActivate = createActionButton("التفعيل", TEAL_START, TEAL_END);
+        qActivate.setOnClickListener(v -> showActivationDialog());
+        LinearLayout.LayoutParams q3 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        q3.setMarginStart(dp(5));
+        quickRow.addView(qActivate, q3);
+
+        content.addView(quickRow, withBottomMargin(fullWidth(), 12));
+
+        // شارة حالة الاشتراك أعلى البطاقة
+        planBadgeTv = new TextView(this);
+        planBadgeTv.setTextSize(12);
+        planBadgeTv.setPadding(dp(12), dp(5), dp(12), dp(5));
+        planBadgeTv.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        badgeLp.bottomMargin = dp(6);
+        content.addView(planBadgeTv, badgeLp);
 
         // بطاقة الاشتراك المضمّنة
         attachSubscriptionCard(content);
@@ -458,7 +498,16 @@ public class MainActivity extends Activity {
         String savedCode = LicenseManager.getSavedCode(this);
         boolean hasCode = savedCode != null && !savedCode.trim().isEmpty();
 
+        GradientDrawable cardBg = makeCardDrawable(0xFF122126, 16);
+
         if (canSaveMore && hasCode) {
+            cardBg.setStroke(dp(1), 0xFF1F6E4A);
+            subscriptionCardView.setBackground(cardBg);
+            if (planBadgeTv != null) {
+                planBadgeTv.setText("● اشتراك مفعّل");
+                planBadgeTv.setTextColor(0xFF34D399);
+                planBadgeTv.setBackground(makeCardDrawable(0xFF113227, 20));
+            }
             if (tvPlanTitle != null) tvPlanTitle.setText("اشتراك مفعّل");
             if (tvPlanSubtitle != null) tvPlanSubtitle.setText("الحفظ التلقائي مفتوح حسب صلاحية الكود المفعّل");
             if (layoutUsageBox != null) layoutUsageBox.setVisibility(View.VISIBLE);
@@ -481,10 +530,24 @@ public class MainActivity extends Activity {
             if (layoutUsageBox != null) layoutUsageBox.setVisibility(View.VISIBLE);
 
             if (canSaveMore) {
+                cardBg.setStroke(dp(1), 0xFF6B5320);
+                subscriptionCardView.setBackground(cardBg);
+                if (planBadgeTv != null) {
+                    planBadgeTv.setText("● حساب مجاني");
+                    planBadgeTv.setTextColor(0xFFFBBF24);
+                    planBadgeTv.setBackground(makeCardDrawable(0xFF332811, 20));
+                }
                 if (tvPlanTitle != null) tvPlanTitle.setText("حساب مجاني محدود (غير مشترك)");
                 if (tvPlanSubtitle != null) tvPlanSubtitle.setText("الحد الأقصى المجاني " + maxFree + " جهة اتصال (باقات التفعيل: شهر أو 4 أشهر أو 12 شهراً)");
                 if (btnDirectActivate != null) btnDirectActivate.setText("مباشرة التفعيل والاشتراك");
             } else {
+                cardBg.setStroke(dp(1), 0xFF7F1D1D);
+                subscriptionCardView.setBackground(cardBg);
+                if (planBadgeTv != null) {
+                    planBadgeTv.setText("● انتهى الحد المجاني");
+                    planBadgeTv.setTextColor(0xFFF87171);
+                    planBadgeTv.setBackground(makeCardDrawable(0xFF3A1616, 20));
+                }
                 if (tvPlanTitle != null) tvPlanTitle.setText("انتهى الحد المجاني");
                 if (tvPlanSubtitle != null) tvPlanSubtitle.setText("أدخل كود التفعيل لمتابعة حفظ العملاء (شهر / 4 أشهر / 12 شهراً)");
                 if (btnDirectActivate != null) btnDirectActivate.setText("تفعيل الاشتراك الآن");
@@ -926,6 +989,12 @@ public class MainActivity extends Activity {
         if (androidId == null || androidId.trim().isEmpty()) androidId = "غير متوفر";
         String deviceInfo = Build.MANUFACTURER + " " + Build.MODEL;
 
+        LinearLayout diagRow = new LinearLayout(this);
+        diagRow.setOrientation(LinearLayout.HORIZONTAL);
+        diagRow.setGravity(Gravity.CENTER_VERTICAL);
+        diagRow.setPadding(dp(12), dp(10), dp(12), dp(10));
+        diagRow.setBackground(makeCardDrawable(0xFF0E1722, 10));
+
         TextView diagTv = new TextView(this);
         diagTv.setText(
                 "بيانات التعريف ومنع التكرار:\n" +
@@ -935,7 +1004,25 @@ public class MainActivity extends Activity {
         );
         diagTv.setTextSize(12);
         diagTv.setTextColor(0xFF94A3B8);
-        box.addView(diagTv, fullWidth());
+        diagRow.addView(diagTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final String finalDeviceId = androidId;
+        Button copyBtn = createActionButton("نسخ", 0xFF1E3A5F, 0xFF2563EB);
+        copyBtn.setOnClickListener(v -> {
+            ClipboardManager cb = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cb != null) {
+                cb.setPrimaryClip(ClipData.newPlainText("device_id", finalDeviceId));
+                Toast.makeText(this, "تم نسخ معرّف الجهاز", Toast.LENGTH_SHORT).show();
+            }
+        });
+        LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        copyLp.setMarginStart(dp(8));
+        diagRow.addView(copyBtn, copyLp);
+
+        box.addView(diagRow, fullWidth());
 
         AlertDialog dialog = darkDialogBuilder()
                 .setTitle("تفعيل اشتراك التطبيق")
@@ -945,7 +1032,6 @@ public class MainActivity extends Activity {
                 .create();
         styleDarkDialog(dialog);
 
-        final String finalDeviceId = androidId;
         reviewBtn.setOnClickListener(v -> {
             String enteredCode = input.getText().toString().trim();
             String msg = "مرحباً، أطلب مراجعة وتفعيل اشتراك تطبيق الحطامي للهواتف الذكية." +

@@ -2,6 +2,7 @@ package com.hatami.autocustomers;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -291,6 +292,13 @@ public class MainActivity extends Activity {
         drawerTotalTv.setPadding(0, dp(6), 0, dp(18));
         drawerPanel.addView(drawerTotalTv);
 
+        Button dLicense = createActionButton("تفعيل الاشتراك", 0xFFB45309, 0xFFD97706);
+        dLicense.setOnClickListener(v -> {
+            closeDrawer();
+            showActivationDialog();
+        });
+        drawerPanel.addView(dLicense, withBottomMargin(fullWidth(), 10));
+
         Button dContacts = createActionButton("صلاحيات جهات الاتصال", TEAL_START, TEAL_END);
         dContacts.setOnClickListener(v -> {
             closeDrawer();
@@ -315,6 +323,39 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(270), ViewGroup.LayoutParams.MATCH_PARENT);
         params.gravity = Gravity.END;
         drawerOverlay.addView(drawerPanel, params);
+    }
+
+    private void showActivationDialog() {
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setTitle("تفعيل الاشتراك");
+
+        final EditText input = new EditText(this);
+        input.setHint("أدخل كود التفعيل");
+        String savedCode = LicenseManager.getSavedCode(this);
+        if (savedCode != null && !savedCode.isEmpty()) {
+            input.setText(savedCode);
+        }
+        builder.setView(input);
+
+        builder.setPositiveButton("تفعيل", (dialog, which) -> {
+            String code = input.getText().toString().trim();
+            if (code.isEmpty()) {
+                Toast.makeText(this, "يرجى إدخال كود التفعيل", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            Toast.makeText(this, "جاري التحقق...", Toast.LENGTH_SHORT).show();
+            LicenseManager.activateCode(this, code, (ok, message, expiresAt) -> runOnUiThread(() -> {
+                String info = message + (expiresAt != null && !expiresAt.isEmpty() ? "\nينتهي: " + expiresAt : "");
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle(ok ? "تم التفعيل" : "تنبيه")
+                        .setMessage(info)
+                        .setPositiveButton("حسناً", null)
+                        .show();
+            }));
+        });
+
+        builder.setNegativeButton("إلغاء", null);
+        builder.show();
     }
 
     private void buildSplashView() {
